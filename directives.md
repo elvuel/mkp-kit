@@ -89,12 +89,17 @@ In other words, the shared contract owns **what the directive is supposed to mea
 - Purpose: start device-side recording.
 - Common input: log name, optionally with recording parameters such as dimensions or start position.
 - Shared expectation: on success, the device enters a recording state.
+- Start position: `stposx` / `stposy` name the host cursor coordinate the recording starts from. Both are optional.
+- Sentinel: `-1` means "not specified". It is valid only at the directive, CLI, and SDK layer, where it suppresses `--stposx` / `--stposy` so the firmware keeps its own default. `-1` is a protocol marker, not a screen coordinate, and it must never be stored as a record coordinate.
+- HTTP normalization: `POST /api/v1/directives/alog` normalizes an absent, `null`, or negative `stposx` / `stposy` to `0` before anything else happens. The normalized value is what the port sends to the device, what it persists as `start_point_x` / `start_point_y`, and what a later `aplay` reads back, so a stored coordinate is always greater than or equal to `0`.
 
 ### `aplay`
 
 - Purpose: replay a recorded log.
 - Common input: record name, optionally with delay or replay options.
 - Shared expectation: many ports treat it as a “start operation” and pair it with status polling or later `acancel` handling.
+- Start position: before starting the replay, a port that owns an absolute cursor primitive moves the host cursor to the record's `start_point_x` / `start_point_y`. Each axis clamps at `0` on its own, so one out-of-range axis never discards the other. Because of the `alog` normalization rule above, that clamp is defensive and cannot be observed on records created through the server.
+- Moving the host cursor is a best-effort convenience for the operator, not part of the device-visible contract: the recorded start position already travels to the device inside `alog`. Which ports place the cursor, and on which platforms, differs; see `docs/parity-exceptions.md`.
 
 ### `astop`
 
