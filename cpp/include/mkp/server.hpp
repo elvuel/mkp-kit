@@ -22,6 +22,9 @@ struct ServerSettings {
   int token_ttl_seconds = 3600;
   bool mute_auth_in_debug = false;
   int sync_directive_timeout_ms = 10000;
+  int async_directive_timeout_ms = 3000;
+  int replay_completion_grace_ms = 1500;
+  int replay_minimum_duration_ms = 1000;
   std::vector<std::string> cors_allow_origins{"*"};
 };
 

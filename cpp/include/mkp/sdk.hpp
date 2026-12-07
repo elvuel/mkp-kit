@@ -141,5 +141,9 @@ void key_presses(SFSerialPort &sfport, const std::vector<std::string> &keys, int
 void keypad_release(SFSerialPort &sfport, const std::optional<KpadOption> &opt = std::nullopt);
 void keypad_release_all(SFSerialPort &sfport, const std::optional<KpadOption> &opt = std::nullopt);
 void mouse_release_all(SFSerialPort &sfport, const std::optional<M10Option> &opt = std::nullopt);
+// Best-effort absolute positioning of the host OS cursor. Used before device-side replay so the
+// emulated stream starts from the recorded anchor. Failures are ignored on purpose: headless or
+// non-Windows hosts simply continue without repositioning.
+void move_cursor(int x, int y);
 
 } // namespace mkp

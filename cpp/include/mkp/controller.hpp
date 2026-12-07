@@ -44,6 +44,7 @@ public:
   LogInfo ainspect(const std::string &path, std::optional<int> timeout_ms = std::nullopt);
   void start_replaying(const std::string &log_name, int delay = 0);
   SerialPortStatus snapshot_status() const;
+  void move_cursor(int x, int y);
   void mouse_move(int x, int y, std::optional<M10Option> option = std::nullopt);
   void mouse_release_all(std::optional<M10Option> option = std::nullopt);
   void key_tap(const std::string &key, std::optional<KpadOption> option = std::nullopt);

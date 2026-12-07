@@ -52,6 +52,7 @@ if(WIN32)
   target_link_libraries(mkp_cpp PUBLIC ws2_32)
   target_link_libraries(mkp_cpp PUBLIC setupapi)
   target_link_libraries(mkp_cpp PUBLIC advapi32)
+  target_link_libraries(mkp_cpp PUBLIC user32)
 endif()
 
 target_compile_definitions(mkp_cpp PUBLIC NOMINMAX)

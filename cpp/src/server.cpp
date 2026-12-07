@@ -5,6 +5,8 @@
 #include <ctime>
 #include <fstream>
 #include <iomanip>
+#include <mutex>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <utility>
@@ -24,9 +26,10 @@ namespace mkp {
 
 namespace {
 
-std::string iso8601_now() {
-  const auto now = std::chrono::system_clock::now();
-  const auto tt = std::chrono::system_clock::to_time_t(now);
+using Clock = std::chrono::system_clock;
+
+std::string iso8601_at(Clock::time_point when) {
+  const auto tt = std::chrono::system_clock::to_time_t(when);
   std::tm tm{};
 #if defined(_WIN32)
   gmtime_s(&tm, &tt);
@@ -36,6 +39,15 @@ std::string iso8601_now() {
   std::ostringstream out;
   out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
   return out.str();
+}
+
+std::string iso8601_now() { return iso8601_at(Clock::now()); }
+
+std::string trim_copy(std::string value) {
+  const auto first = value.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) return {};
+  const auto last = value.find_last_not_of(" \t\r\n");
+  return value.substr(first, last - first + 1);
 }
 
 std::string base64url_encode(const std::string &input) {
@@ -118,6 +130,103 @@ bool auth_ok(const ServerSettings &settings, const httplib::Request &req) {
   if (auth.rfind("Bearer ", 0) != 0) return false;
   return token_valid(settings, auth.substr(7));
 }
+
+// Canonical replay bookkeeping shared by aplay / acancel / replay-status.
+//
+// The Go and Python ports release this state with a one-shot timer armed at release_after. The C++
+// port settles the same state lazily on read instead, which is observably identical over HTTP
+// (every read at or after release_after sees the reset state) and keeps the server free of an extra
+// background thread.
+class ReplayTracker {
+public:
+  ReplayTracker(int minimum_duration_ms, int completion_grace_ms)
+      : minimum_duration_ms_(minimum_duration_ms), completion_grace_ms_(completion_grace_ms) {}
+
+  struct Canceled {
+    std::string id;
+    bool was_running = false;
+  };
+
+  // Whole seconds left before the running replay window releases, if one is still open.
+  std::optional<int> blocking_seconds() {
+    std::lock_guard<std::mutex> lock(mu_);
+    const auto now = Clock::now();
+    settle_locked(now);
+    return retry_after_locked(now);
+  }
+
+  std::string done_at_iso() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return has_window_ ? iso8601_at(done_at_) : std::string{};
+  }
+
+  std::string release_after_iso() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return has_window_ ? iso8601_at(release_at_) : std::string{};
+  }
+
+  void begin(const std::string &id, int seconds, int milliseconds) {
+    std::lock_guard<std::mutex> lock(mu_);
+    const auto started = Clock::now();
+    const auto duration_ms = std::max(minimum_duration_ms_, seconds * 1000 + milliseconds);
+    running_ = true;
+    current_id_ = id;
+    started_at_ = started;
+    done_at_ = started + std::chrono::milliseconds(duration_ms);
+    release_at_ = done_at_ + std::chrono::milliseconds(completion_grace_ms_);
+    has_window_ = true;
+  }
+
+  Canceled cancel() {
+    std::lock_guard<std::mutex> lock(mu_);
+    const Canceled canceled{current_id_, running_};
+    reset_locked();
+    return canceled;
+  }
+
+  nlohmann::json snapshot() {
+    std::lock_guard<std::mutex> lock(mu_);
+    const auto now = Clock::now();
+    settle_locked(now);
+    nlohmann::json payload{
+        {"running", running_},
+        {"current_id", current_id_},
+        {"started_at", has_window_ ? nlohmann::json(iso8601_at(started_at_)) : nlohmann::json(nullptr)},
+        {"estimated_done_at", has_window_ ? nlohmann::json(iso8601_at(done_at_)) : nlohmann::json(nullptr)},
+        {"release_after", has_window_ ? nlohmann::json(iso8601_at(release_at_)) : nlohmann::json(nullptr)},
+        {"active", running_},
+    };
+    if (const auto retry_after = retry_after_locked(now)) payload["retry_after_seconds"] = *retry_after;
+    return payload;
+  }
+
+private:
+  std::optional<int> retry_after_locked(Clock::time_point now) const {
+    if (!running_ || !has_window_ || now >= release_at_) return std::nullopt;
+    const auto remaining = std::chrono::duration_cast<std::chrono::seconds>(release_at_ - now).count();
+    return static_cast<int>(remaining) + 1;
+  }
+
+  void settle_locked(Clock::time_point now) {
+    if (running_ && has_window_ && now >= release_at_) reset_locked();
+  }
+
+  void reset_locked() {
+    running_ = false;
+    current_id_.clear();
+    has_window_ = false;
+  }
+
+  int minimum_duration_ms_;
+  int completion_grace_ms_;
+  std::mutex mu_;
+  bool running_ = false;
+  std::string current_id_;
+  Clock::time_point started_at_{};
+  Clock::time_point done_at_{};
+  Clock::time_point release_at_{};
+  bool has_window_ = false;
+};
 
 nlohmann::json status_json(const SerialPortStatus &status) {
   return {
@@ -229,6 +338,7 @@ int run_server(const std::vector<std::string> &argv) {
 
   auto sfport = new_sf_serial_port({settings.sf_port});
   RecordStore store(db_path);
+  ReplayTracker tracker(settings.replay_minimum_duration_ms, settings.replay_completion_grace_ms);
   httplib::Server server;
 
   server.Options(R"(.*)", [&](const httplib::Request &, httplib::Response &res) {
@@ -244,14 +354,35 @@ int run_server(const std::vector<std::string> &argv) {
 
   server.Post("/api/v1/auth/token", [&](const httplib::Request &req, httplib::Response &res) {
     const auto body = nlohmann::json::parse(req.body, nullptr, false);
-    const auto user = body.value("username", "");
-    const auto password = body.value("password", "");
-    if (user != settings.user || password != settings.password) {
-      res.status = 401;
-      res.set_content(nlohmann::json{{"ok", false}, {"error", "invalid credentials"}}.dump(), "application/json");
+    if (body.is_discarded() || !body.is_object()) {
+      res.status = 400;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "invalid JSON body"}}.dump(), "application/json");
       return;
     }
-    res.set_content(nlohmann::json{{"ok", true}, {"token", issue_token(settings, user)}}.dump(), "application/json");
+    const auto str_field = [&body](const char *key, std::string &out) {
+      const auto it = body.find(key);
+      if (it == body.end()) return true;
+      if (!it->is_string()) return false;
+      out = it->get<std::string>();
+      return true;
+    };
+    std::string user;
+    std::string password;
+    if (!str_field("username", user) || !str_field("password", password)) {
+      res.status = 400;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "invalid JSON body"}}.dump(), "application/json");
+      return;
+    }
+    if (user != settings.user || password != settings.password) {
+      res.status = 401;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "invalid username or password"}}.dump(), "application/json");
+      return;
+    }
+    res.set_content(nlohmann::json{{"ok", true},
+                                   {"token", issue_token(settings, user)},
+                                   {"token_type", "Bearer"},
+                                   {"expires_in", settings.token_ttl_seconds}}.dump(),
+                    "application/json");
   });
 
   server.Get("/api/v1/version", [&](const httplib::Request &, httplib::Response &res) {
@@ -264,7 +395,7 @@ int run_server(const std::vector<std::string> &argv) {
       res.set_content(nlohmann::json{{"ok", false}, {"error", "missing or invalid Authorization header"}}.dump(), "application/json");
       return;
     }
-    res.set_content(nlohmann::json{{"ok", true}, {"directive", "replay_status"}, {"replay", nlohmann::json{{"running", false}, {"active", false}, {"current_id", ""}}}}.dump(), "application/json");
+    res.set_content(nlohmann::json{{"ok", true}, {"directive", "replay_status"}, {"replay", tracker.snapshot()}}.dump(), "application/json");
   });
 
   server.Post("/api/v1/directives/alog", [&](const httplib::Request &req, httplib::Response &res) {
@@ -292,8 +423,16 @@ int run_server(const std::vector<std::string> &argv) {
     record.unique_id = random_id();
     record.mkp_path = compose_log_fullpath(record.unique_id);
     record.os = "win32";
-    record.seconds = 0;
-    record.milliseconds = 0;
+    // Query the recorded log length so aplay can size its replay window, matching the Go and Python
+    // ports. A failing atime keeps the duration at zero, which pins the window to its minimum.
+    try {
+      const auto length = atime(sfport, record.mkp_path, settings.sync_directive_timeout_ms);
+      record.seconds = length.seconds;
+      record.milliseconds = length.milsec;
+    } catch (const std::exception &) {
+      record.seconds = 0;
+      record.milliseconds = 0;
+    }
     const auto persisted = store.insert(record);
     res.set_content(nlohmann::json{{"ok", true}, {"directive", "astop"}, {"persisted", true}, {"macro_record_id", persisted.id}, {"record", { {"unique_id", persisted.unique_id} }}}.dump(), "application/json");
   });
@@ -334,6 +473,76 @@ int run_server(const std::vector<std::string> &argv) {
     }
     store.erase(req.matches[1]);
     res.set_content(nlohmann::json{{"ok", true}, {"deleted", true}}.dump(), "application/json");
+  });
+
+  server.Post(R"(/api/v1/directives/aplay/(.*))", [&](const httplib::Request &req, httplib::Response &res) {
+    if (!auth_ok(settings, req)) {
+      res.status = 401;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "missing or invalid Authorization header"}}.dump(), "application/json");
+      return;
+    }
+    if (const auto retry_after = tracker.blocking_seconds()) {
+      res.status = 409;
+      res.set_content(nlohmann::json{{"ok", false},
+                                     {"error", "replay is already running"},
+                                     {"retry_after_seconds", *retry_after},
+                                     {"estimated_done_at", tracker.done_at_iso()},
+                                     {"release_after", tracker.release_after_iso()}}
+                        .dump(), "application/json");
+      return;
+    }
+    const auto record_id = trim_copy(std::string(req.matches[1]));
+    if (record_id.empty()) {
+      res.status = 400;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "missing record id"}}.dump(), "application/json");
+      return;
+    }
+    const auto record = store.get(record_id);
+    if (!record) {
+      res.status = 404;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "record not found"}}.dump(), "application/json");
+      return;
+    }
+    move_cursor(record->start_point_x >= 0 ? record->start_point_x : 0,
+                record->start_point_y >= 0 ? record->start_point_y : 0);
+    try {
+      sfport.start_replaying(record->mkp_path, -1);
+    } catch (const std::exception &exc) {
+      res.status = 500;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", exc.what()}}.dump(), "application/json");
+      return;
+    }
+    tracker.begin(record->unique_id, record->seconds, record->milliseconds);
+    res.set_content(nlohmann::json{{"ok", true},
+                                   {"directive", "aplay"},
+                                   {"id", record->unique_id},
+                                   {"mkp_path", record->mkp_path},
+                                   {"status", "started"},
+                                   {"estimated_done_at", tracker.done_at_iso()},
+                                   {"release_after", tracker.release_after_iso()}}
+                      .dump(), "application/json");
+  });
+
+  server.Post("/api/v1/directives/acancel", [&](const httplib::Request &req, httplib::Response &res) {
+    if (!auth_ok(settings, req)) {
+      res.status = 401;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "missing or invalid Authorization header"}}.dump(), "application/json");
+      return;
+    }
+    try {
+      (void)cancel(sfport, settings.async_directive_timeout_ms);
+    } catch (const std::exception &exc) {
+      res.status = 500;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", exc.what()}}.dump(), "application/json");
+      return;
+    }
+    const auto canceled = tracker.cancel();
+    res.set_content(nlohmann::json{{"ok", true},
+                                   {"directive", "acancel"},
+                                   {"id", canceled.id},
+                                   {"was_running", canceled.was_running},
+                                   {"status", "cancel_sent"}}
+                      .dump(), "application/json");
   });
 
   server.listen("0.0.0.0", settings.port);

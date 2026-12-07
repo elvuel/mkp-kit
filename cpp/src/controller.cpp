@@ -75,6 +75,7 @@ LogInfo Controller::ainsp(const std::string &path, std::optional<int> timeout_ms
 LogInfo Controller::ainspect(const std::string &path, std::optional<int> timeout_ms) { return mkp::ainspect(sfport_, path, timeout_ms); }
 void Controller::start_replaying(const std::string &log_name, int delay) { sfport_.start_replaying(log_name, delay); }
 SerialPortStatus Controller::snapshot_status() const { return sfport_.snapshot_status(); }
+void Controller::move_cursor(int x, int y) { mkp::move_cursor(x, y); }
 void Controller::mouse_move(int x, int y, std::optional<M10Option> option) { auto next = option.value_or(M10Option{}); next.set_x(x).set_y(y); sfport_.mouse10(next); }
 void Controller::mouse_release_all(std::optional<M10Option> option) { mkp::mouse_release_all(sfport_, option); }
 void Controller::key_tap(const std::string &key, std::optional<KpadOption> option) { mkp::key_tap(sfport_, key, option); }

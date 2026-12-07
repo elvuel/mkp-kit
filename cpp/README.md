@@ -128,12 +128,23 @@ build\mkp-server.exe --sf-port COM5 --port 8000 --db .\.mkp-server-records.json
 
 Current support includes:
 
-- JWT login: `POST /api/v1/auth/token`
+- JWT login: `POST /api/v1/auth/token` (responds with `token`, `token_type`, `expires_in`)
 - CORS preflight: `OPTIONS *`
-- Health check: `GET /health`
+- Health check: `GET /health` (reduced body: `ok`, `ready`, `sfport`; see `docs/parity-exceptions.md`)
 - Version endpoint: `GET /api/v1/version`
-- Directive APIs for record / stop / replay / delete / cancel flows
+- Record list: `GET /api/v1/directives/list`
+- Record detail: `GET /api/v1/directives/records/:id`
+- Record delete: `DELETE /api/v1/directives/records/:id`
+- Recording: `POST /api/v1/directives/alog`, `POST /api/v1/directives/astop`
+- Replay: `POST /api/v1/directives/aplay/:id`, `POST /api/v1/directives/acancel`
+- Replay status: `GET /api/v1/directives/replay/status`
 - JSON-file persistence for recorded macro metadata
+
+Every `/api/v1/directives/*` endpoint requires `Authorization: Bearer <token>`. `aplay` opens a
+replay window sized from the recorded log length plus a completion grace period; while that window is
+open another `aplay` is rejected with `409`, and `acancel` releases the device early. Use
+`GET /api/v1/directives/replay/status` to read `running`, `current_id`, `estimated_done_at`,
+and `release_after`.
 
 ### Converter Tools and File Server
 
@@ -167,6 +178,7 @@ All paths below are relative to `mkp-kit/cpp/`.
 ## C++-Specific Notes
 
 - The current serial transport is primarily Windows-oriented; docs and examples assume `COMx` naming.
+- `mkp::move_cursor` is best-effort: on Windows it wraps `SetCursorPos`, and on other platforms it is a no-op that returns normally. `Controller::move_cursor` is a thin alias that forwards to it.
 - `mkp-server` currently persists records to a JSON file instead of SQLite.
 - `mkp-client` is not provided yet, so the client surface is still behind Python / Rust / Node.
 - `mkp-converter` already supports C++-side roundtrips, but some binary `.log` details are not yet fully aligned with the Go / Node toolchain.

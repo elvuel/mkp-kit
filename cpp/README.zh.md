@@ -128,12 +128,19 @@ build\mkp-server.exe --sf-port COM5 --port 8000 --db .\.mkp-server-records.json
 
 当前支持：
 
-- JWT 登录：`POST /api/v1/auth/token`
+- JWT 登录：`POST /api/v1/auth/token`（返回 `token`、`token_type`、`expires_in`）
 - CORS 预检：`OPTIONS *`
-- 健康检查：`GET /health`
+- 健康检查：`GET /health`（精简响应体：`ok`、`ready`、`sfport`；详见 `docs/parity-exceptions.md`）
 - 版本查询：`GET /api/v1/version`
-- directive 录制 / 停止 / 回放 / 删除 / 取消相关 API
+- 录制记录列表：`GET /api/v1/directives/list`
+- 录制记录详情：`GET /api/v1/directives/records/:id`
+- 删除录制记录：`DELETE /api/v1/directives/records/:id`
+- 录制：`POST /api/v1/directives/alog`、`POST /api/v1/directives/astop`
+- 回放：`POST /api/v1/directives/aplay/:id`、`POST /api/v1/directives/acancel`
+- 回放状态：`GET /api/v1/directives/replay/status`
 - JSON 文件持久化的录制记录存储
+
+所有 `/api/v1/directives/*` 接口都要求携带 `Authorization: Bearer <token>`。`aplay` 会依据录制日志长度加一段完成宽限期开启一个回放窗口；窗口未关闭前再次调用 `aplay` 会返回 `409`，`acancel` 可提前释放设备。可用 `GET /api/v1/directives/replay/status` 读取 `running`、`current_id`、`estimated_done_at` 与 `release_after`。
 
 ### 转换工具与文件服务
 
@@ -167,6 +174,7 @@ build\mkp-file-server.exe -r .\file_root -p 8080
 ## C++ 特有注意事项
 
 - 当前串口 transport 以 Windows 为主；文档和示例默认按 `COMx` 说明。
+- `mkp::move_cursor` 是 best-effort 能力：Windows 下封装 `SetCursorPos`，其他平台上是空实现并正常返回。`Controller::move_cursor` 只是转发到它的别名。
 - `mkp-server` 当前使用 JSON 文件持久化录制记录，尚未切换到 SQLite。
 - `mkp-client` 目前尚未提供，与 Python / Rust / Node 下更完整的客户端表面相比仍有差距。
 - `mkp-converter` 已可完成 C++ 侧 roundtrip，但二进制 `.log` 的某些细节尚未完全对齐 Go / Node 工具链。

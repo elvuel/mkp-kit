@@ -20,6 +20,7 @@
 #include <windows.h>
 #include <winreg.h>
 #pragma comment(lib, "setupapi.lib")
+#pragma comment(lib, "user32.lib")
 #endif
 
 namespace mkp {
@@ -523,6 +524,15 @@ void keypad_release_all(SFSerialPort &sfport, const std::optional<KpadOption> &o
   auto option = opt.value_or(KpadOption{});
   sfport.keypad(option.with_delay(0).with_release(0));
   reset_kpad_pressed_caches();
+}
+
+void move_cursor(int x, int y) {
+#if defined(_WIN32)
+  (void)SetCursorPos(x, y);
+#else
+  (void)x;
+  (void)y;
+#endif
 }
 
 void mouse_release_all(SFSerialPort &sfport, const std::optional<M10Option> &opt) {

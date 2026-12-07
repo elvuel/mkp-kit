@@ -103,7 +103,10 @@ For serial troubleshooting, prefer this order:
 ## Controller / HTTP API / CLI Map
 
 - `Controller`: higher-level proxy for recording, replay, file, and input operations, declared in `include/mkp/controller.hpp`
-- HTTP server: `src/server.cpp`
+- HTTP server: `src/server.cpp`, exposing the canonical endpoint set: `GET /health`,
+  `POST /api/v1/auth/token`, `GET /api/v1/version`, `GET /api/v1/directives/list`,
+  `GET|DELETE /api/v1/directives/records/:id`, `GET /api/v1/directives/replay/status`,
+  `POST /api/v1/directives/alog|astop|aplay/:id|acancel`
 - CLI: `src/cli.cpp`
 - file server: `src/file_server.cpp`
 - converter: `src/converter.cpp` and `src/bin/*.cpp`
@@ -117,6 +120,15 @@ Compared with the other language implementations, the current C++ port still has
 - The CLI only exposes a small common-command subset, not all directives
 - `mkp-converter` is usable, but some binary `.log` details are not yet fully aligned with Go / Node
 - The current transport and examples are primarily documented for Windows serial environments
+- Replay bookkeeping settles lazily: the C++ server recomputes `replay/status` from stored timestamps on
+  each request, while Go and Python arm a one-shot timer. The HTTP-observable contract (`running`,
+  `active`, `estimated_done_at`, `release_after`, the `409` conflict) is the same.
+- `mkp::move_cursor` only moves the real cursor on Windows; elsewhere it is a no-op. `Controller::move_cursor` forwards to it, and the HTTP `aplay` handler calls the free function.
+- The HTTP `alog` handler starts the recording without repositioning the host cursor first, while Go and Python do. `aplay` repositions best-effort; see `../docs/parity-exceptions.md`.
+- `GET /health` returns a reduced body (`ok`, `ready`, `sfport`) instead of the canonical
+  `status` / `serial` / `alog` / `replay` shape; see `../docs/parity-exceptions.md`.
+- The HTTP server exposes the canonical record / replay endpoint set only. Directives without a Go HTTP route
+  (for example `m10` / `kpad`) have no C++ HTTP entry either.
 
 ## Notes
 
