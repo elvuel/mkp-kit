@@ -130,7 +130,7 @@ build\mkp-server.exe --sf-port COM5 --port 8000 --db .\.mkp-server-records.json
 
 - JWT 登录：`POST /api/v1/auth/token`（返回 `token`、`token_type`、`expires_in`）
 - CORS 预检：`OPTIONS *`
-- 健康检查：`GET /health`（精简响应体：`ok`、`ready`、`sfport`；详见 `docs/parity-exceptions.md`）
+- 健康检查：`GET /health`（`ok`、`status`、`ready`、`db_ready`、`serial`、`alog`、`replay`）
 - 版本查询：`GET /api/v1/version`
 - 录制记录列表：`GET /api/v1/directives/list`
 - 录制记录详情：`GET /api/v1/directives/records/:id`
@@ -141,6 +141,8 @@ build\mkp-server.exe --sf-port COM5 --port 8000 --db .\.mkp-server-records.json
 - JSON 文件持久化的录制记录存储
 
 所有 `/api/v1/directives/*` 接口都要求携带 `Authorization: Bearer <token>`。`aplay` 会依据录制日志长度加一段完成宽限期开启一个回放窗口；窗口未关闭前再次调用 `aplay` 会返回 `409`，`acancel` 可提前释放设备。可用 `GET /api/v1/directives/replay/status` 读取 `running`、`current_id`、`estimated_done_at` 与 `release_after`。
+
+`alog` 要求非空 `log_name`（缺失返回 `400`），并独占一个录制会话：会话进行中再次 `alog` 返回 `409`；`astop` 结束该会话并把会话信息落库，返回 `persisted` 以及 `macro_record_id` 或 `persist_error`。没有活动会话时，`astop` 仍会停止设备，并返回 `status: "The stop command has been sent."` 且不落库。`GET /health` 在 `alog` 字段下镜像该会话（`running`、`started`、`current_id`）；以 `--db ""` 启动时 `db_ready` 为 `false`，此时持久化关闭，`astop` 返回 `persisted: false` 与 `persist_error: "database is not initialized"`；`ready` 只有在串口传输与记录存储都可用时才为 `true`，在此之前 `/health` 返回 `status: "degraded"`。
 
 ### 转换工具与文件服务
 

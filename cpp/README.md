@@ -130,7 +130,7 @@ Current support includes:
 
 - JWT login: `POST /api/v1/auth/token` (responds with `token`, `token_type`, `expires_in`)
 - CORS preflight: `OPTIONS *`
-- Health check: `GET /health` (reduced body: `ok`, `ready`, `sfport`; see `docs/parity-exceptions.md`)
+- Health check: `GET /health` (`ok`, `status`, `ready`, `db_ready`, `serial`, `alog`, `replay`)
 - Version endpoint: `GET /api/v1/version`
 - Record list: `GET /api/v1/directives/list`
 - Record detail: `GET /api/v1/directives/records/:id`
@@ -145,6 +145,16 @@ replay window sized from the recorded log length plus a completion grace period;
 open another `aplay` is rejected with `409`, and `acancel` releases the device early. Use
 `GET /api/v1/directives/replay/status` to read `running`, `current_id`, `estimated_done_at`,
 and `release_after`.
+
+`alog` needs a non-empty `log_name` (`400` without one) and owns a single recording session: while a
+session is running another `alog` is rejected with `409`, and `astop` closes the session and persists
+the record built from it, answering `persisted` together with `macro_record_id` or `persist_error`. When
+no session is active `astop` still stops the device and answers
+`status: "The stop command has been sent."` without persisting. `GET /health` mirrors the session under
+`alog` (`running`, `started`, `current_id`). `db_ready` is `false` when the server runs with `--db ""`,
+in which case persistence is off and `astop` answers `persisted: false` with
+`persist_error: "database is not initialized"`. `ready` is `true` only when the serial transport and the
+record store are both usable, so `/health` reports `status: "degraded"` until they are.
 
 ### Converter Tools and File Server
 

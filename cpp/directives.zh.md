@@ -104,6 +104,7 @@
 
 - `Controller`：更高层录制、回放、文件与输入动作代理，定义见 `include/mkp/controller.hpp`
 - HTTP server：`src/server.cpp`，暴露规范端点集合：`GET /health`、`POST /api/v1/auth/token`、`GET /api/v1/version`、`GET /api/v1/directives/list`、`GET|DELETE /api/v1/directives/records/:id`、`GET /api/v1/directives/replay/status`、`POST /api/v1/directives/alog|astop|aplay/:id|acancel`
+- HTTP `alog` / `astop` 共用一个录制会话。`alog` 要求非空 `log_name`（否则 `400`），按 `../directives.zh.md` 归一化 `stposx` / `stposy`，先移动宿主光标，再阻塞等待设备接受该 directive。成功返回 `{ok, directive, id, log_name, status: "started"}`；设备或传输失败会释放会话并返回 `500`；会话进行中再次 `alog` 返回 `409`。`astop` 返回 `{ok, directive, id, status: "stopped"}` 并附带 `persisted` 与 `macro_record_id` 或 `persist_error`；没有活动会话时返回 `{ok, directive, status: "The stop command has been sent."}`。
 - CLI：`src/cli.cpp`
 - file server：`src/file_server.cpp`
 - converter：`src/converter.cpp` 与 `src/bin/*.cpp`
@@ -118,9 +119,8 @@
 - `mkp-converter` 可用，但二进制 `.log` 某些细节尚未完全对齐 Go / Node
 - 当前 transport / 示例主要按 Windows 串口环境说明
 - 回放状态采用惰性结算：C++ server 在每次请求时按存储的时间戳重新计算 `replay/status`，而 Go 与 Python 使用一次性定时器。HTTP 可观察契约（`running`、`active`、`estimated_done_at`、`release_after`、`409` 冲突）保持一致。
-- `mkp::move_cursor` 仅在 Windows 上真正移动光标，其他平台是空实现。`Controller::move_cursor` 转发到它，HTTP `aplay` 处理函数调用的是这个自由函数。
-- HTTP `alog` 处理在开始录制前不会移动宿主光标，而 Go 与 Python 会。`aplay` 会以尽力而为方式重新定位；详见 `../docs/parity-exceptions.md`。
-- `GET /health` 返回精简响应体（`ok`、`ready`、`sfport`），而非规范的 `status` / `serial` / `alog` / `replay` 结构；详见 `../docs/parity-exceptions.md`。
+- `mkp::move_cursor` 仅在 Windows 上真正移动光标，其他平台是空实现，因此 HTTP `alog` 与 `aplay` 的移动光标都是尽力而为的便利行为，不会让操作本身失败。`Controller::move_cursor` 转发到这个自由函数。
+- `GET /health` 已返回规范的顶层响应体，但其中 `serial` 对象只有 `name`、`port_open`、`sync_output_timeout_ms`、`transport_configured` 四个字段：C++ transport 是同步实现，没有后台读循环、同步输出开关与最近读取时间可上报；详见 `../docs/parity-exceptions.md`。
 - HTTP server 仅暴露规范的录制 / 回放端点集合。没有 Go HTTP 路由的 directive（例如 `m10` / `kpad`）在 C++ 中同样没有 HTTP 入口。
 
 ## 注意事项

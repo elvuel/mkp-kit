@@ -107,6 +107,13 @@ For serial troubleshooting, prefer this order:
   `POST /api/v1/auth/token`, `GET /api/v1/version`, `GET /api/v1/directives/list`,
   `GET|DELETE /api/v1/directives/records/:id`, `GET /api/v1/directives/replay/status`,
   `POST /api/v1/directives/alog|astop|aplay/:id|acancel`
+- HTTP `alog` / `astop` share one recording session. `alog` requires a non-empty `log_name` (else `400`),
+  normalizes `stposx` / `stposy` as specified in `../directives.md`, repositions the host cursor, and then
+  blocks until the device accepts the directive. Success is `{ok, directive, id, log_name, status: "started"}`;
+  a device or transport failure releases the session and answers `500`, and a second concurrent `alog`
+  answers `409`. `astop` answers `{ok, directive, id, status: "stopped"}` plus `persisted` with
+  `macro_record_id` or `persist_error`, or `{ok, directive, status: "The stop command has been sent."}`
+  when no session was active.
 - CLI: `src/cli.cpp`
 - file server: `src/file_server.cpp`
 - converter: `src/converter.cpp` and `src/bin/*.cpp`
@@ -123,10 +130,13 @@ Compared with the other language implementations, the current C++ port still has
 - Replay bookkeeping settles lazily: the C++ server recomputes `replay/status` from stored timestamps on
   each request, while Go and Python arm a one-shot timer. The HTTP-observable contract (`running`,
   `active`, `estimated_done_at`, `release_after`, the `409` conflict) is the same.
-- `mkp::move_cursor` only moves the real cursor on Windows; elsewhere it is a no-op. `Controller::move_cursor` forwards to it, and the HTTP `aplay` handler calls the free function.
-- The HTTP `alog` handler starts the recording without repositioning the host cursor first, while Go and Python do. `aplay` repositions best-effort; see `../docs/parity-exceptions.md`.
-- `GET /health` returns a reduced body (`ok`, `ready`, `sfport`) instead of the canonical
-  `status` / `serial` / `alog` / `replay` shape; see `../docs/parity-exceptions.md`.
+- `mkp::move_cursor` only moves the real cursor on Windows; elsewhere it is a no-op, so the HTTP `alog` and
+  `aplay` handlers reposition the pointer as a best-effort convenience that can never fail the operation.
+  `Controller::move_cursor` forwards to the free function.
+- `GET /health` answers the canonical top-level body, but its `serial` object carries only `name`,
+  `port_open`, `sync_output_timeout_ms`, and `transport_configured`. The C++ transport is synchronous, so it
+  has no background read loop, synchronous-output toggle, or last-read timestamp to report; see
+  `../docs/parity-exceptions.md`.
 - The HTTP server exposes the canonical record / replay endpoint set only. Directives without a Go HTTP route
   (for example `m10` / `kpad`) have no C++ HTTP entry either.
 

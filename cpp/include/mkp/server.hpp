@@ -52,6 +52,9 @@ public:
   std::optional<MacroRecord> get(const std::string &unique_id) const;
   bool erase(const std::string &unique_id);
   void persist() const;
+  // True when the store has a backing file. `--db ""` disables persistence, which `/health` reports
+  // as `db_ready: false` the way the other ports report an unavailable database.
+  bool available() const;
 
 private:
   std::string path_;

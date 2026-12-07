@@ -124,6 +124,45 @@ std::string random_id() {
   return out.str();
 }
 
+// Recording-host operating-system name, stored on every record. go, python and rust report
+// "windows" / "linux" / "darwin"; node reports "win32" and java lets the caller supply the value (see
+// ../docs/parity-exceptions.md). Deriving it from predefined macros keeps a non-Windows build from
+// labelling its records "win32", which this port used to hardcode.
+std::string host_os() {
+#if defined(_WIN32)
+  return "windows";
+#elif defined(__linux__)
+  return "linux";
+#elif defined(__APPLE__)
+  return "darwin";
+#else
+  return "unknown";
+#endif
+}
+
+// Recording surface used when a caller omits width / height. The C++ port has no screen-metrics
+// binding, so it mirrors the rust server's documented constant instead of adding a dependency.
+std::pair<int, int> screen_size() { return {1920, 1080}; }
+
+// Reads an optional integer body field. An omitted key or an explicit null means "unset" and leaves
+// the caller's default in place; a value of the wrong type is a malformed request.
+bool read_int_field(const nlohmann::json &body, const char *key, int &out) {
+  const auto it = body.find(key);
+  if (it == body.end() || it->is_null()) return true;
+  if (!it->is_number_integer()) return false;
+  out = it->get<int>();
+  return true;
+}
+
+// Reads an optional string body field under the same rules as read_int_field.
+bool read_string_field(const nlohmann::json &body, const char *key, std::string &out) {
+  const auto it = body.find(key);
+  if (it == body.end() || it->is_null()) return true;
+  if (!it->is_string()) return false;
+  out = it->get<std::string>();
+  return true;
+}
+
 bool auth_ok(const ServerSettings &settings, const httplib::Request &req) {
   if (settings.mode == "debug" && settings.mute_auth_in_debug) return true;
   const auto auth = req.get_header_value("Authorization");
@@ -228,6 +267,87 @@ private:
   bool has_window_ = false;
 };
 
+// Canonical recording-session state shared by alog / astop / health.
+//
+// Every other port keeps exactly one active recording session: a second alog is rejected with 409,
+// and astop persists the record using the name, unique id, mkp path, start coordinates and screen
+// size chosen when the recording started. The C++ port used to drop that state, which forced astop to
+// invent a fresh record literally named "alog" whose mkp_path pointed at a file the device never wrote.
+class AlogTracker {
+public:
+  struct Session {
+    std::string name;
+    std::string unique_id;
+    std::string mkp_path;
+    std::string os;
+    int start_point_x = 0;
+    int start_point_y = 0;
+    int screen_width = 0;
+    int screen_height = 0;
+  };
+
+  struct Stopped {
+    std::string id;
+    bool started = false;
+    Session session;
+  };
+
+  // Claims the single recording slot. Returns false when a recording is already running.
+  bool begin(Session session) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (running_) return false;
+    running_ = true;
+    started_ = false;
+    current_id_ = session.unique_id;
+    current_session_ = std::move(session);
+    return true;
+  }
+
+  // Only the session still holding the slot may mark itself started, so a late failure of an older
+  // recording cannot flag a newer one as started.
+  void mark_started(const std::string &id) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (running_ && current_id_ == id) started_ = true;
+  }
+
+  // Releases the slot when the device rejects the directive, so the server can start again.
+  void abort(const std::string &id) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (running_ && current_id_ == id) reset_locked();
+  }
+
+  std::optional<Stopped> stop() {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!running_) return std::nullopt;
+    const Stopped stopped{current_id_, started_, *current_session_};
+    reset_locked();
+    return stopped;
+  }
+
+  nlohmann::json snapshot() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return {
+        {"running", running_},
+        {"started", started_},
+        {"current_id", current_id_},
+    };
+  }
+
+private:
+  void reset_locked() {
+    running_ = false;
+    started_ = false;
+    current_id_.clear();
+    current_session_.reset();
+  }
+
+  std::mutex mu_;
+  bool running_ = false;
+  bool started_ = false;
+  std::string current_id_;
+  std::optional<Session> current_session_;
+};
+
 nlohmann::json status_json(const SerialPortStatus &status) {
   return {
       {"name", status.name},
@@ -240,6 +360,8 @@ nlohmann::json status_json(const SerialPortStatus &status) {
 } // namespace
 
 RecordStore::RecordStore(std::string path) : path_(std::move(path)) { load(); }
+
+bool RecordStore::available() const { return !path_.empty(); }
 
 void RecordStore::load() {
   if (path_.empty() || !fs::exists(path_)) return;
@@ -339,6 +461,7 @@ int run_server(const std::vector<std::string> &argv) {
   auto sfport = new_sf_serial_port({settings.sf_port});
   RecordStore store(db_path);
   ReplayTracker tracker(settings.replay_minimum_duration_ms, settings.replay_completion_grace_ms);
+  AlogTracker alog_state;
   httplib::Server server;
 
   server.Options(R"(.*)", [&](const httplib::Request &, httplib::Response &res) {
@@ -349,7 +472,17 @@ int run_server(const std::vector<std::string> &argv) {
   });
 
   server.Get("/health", [&](const httplib::Request &, httplib::Response &res) {
-    res.set_content(nlohmann::json{{"ok", true}, {"ready", true}, {"sfport", status_json(sfport.snapshot_status())}}.dump(), "application/json");
+    const auto serial = sfport.snapshot_status();
+    const auto db_ready = store.available();
+    const auto ready = serial.port_open && serial.transport_configured && db_ready;
+    res.set_content(nlohmann::json{{"ok", true},
+                                   {"status", ready ? "up" : "degraded"},
+                                   {"ready", ready},
+                                   {"db_ready", db_ready},
+                                   {"serial", status_json(serial)},
+                                   {"alog", alog_state.snapshot()},
+                                   {"replay", tracker.snapshot()}}
+                        .dump(), "application/json");
   });
 
   server.Post("/api/v1/auth/token", [&](const httplib::Request &req, httplib::Response &res) {
@@ -405,9 +538,61 @@ int run_server(const std::vector<std::string> &argv) {
       return;
     }
     const auto body = nlohmann::json::parse(req.body, nullptr, false);
-    const auto log_name = body.value("log_name", std::string{"alog"});
-    start_record(sfport, log_name, {});
-    res.set_content(nlohmann::json{{"ok", true}, {"directive", "alog"}, {"log_name", log_name}}.dump(), "application/json");
+    std::string log_name;
+    int width = 0;
+    int height = 0;
+    int stposx = 0;
+    int stposy = 0;
+    if (body.is_discarded() || !body.is_object() || !read_string_field(body, "log_name", log_name) ||
+        !read_int_field(body, "width", width) || !read_int_field(body, "height", height) ||
+        !read_int_field(body, "stposx", stposx) || !read_int_field(body, "stposy", stposy)) {
+      res.status = 400;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "invalid JSON body"}}.dump(), "application/json");
+      return;
+    }
+    log_name = trim_copy(log_name);
+    if (log_name.empty()) {
+      res.status = 400;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "log_name is required"}}.dump(), "application/json");
+      return;
+    }
+
+    // Normalize once, then reuse the same values for the device command, the session astop builds the
+    // record from, and the host cursor. A stored start coordinate is therefore always >= 0.
+    const auto start_x = std::max(stposx, 0);
+    const auto start_y = std::max(stposy, 0);
+    if (width <= 0 || height <= 0) std::tie(width, height) = screen_size();
+
+    const auto alog_id = random_id();
+    AlogTracker::Session session;
+    session.name = log_name;
+    session.unique_id = alog_id;
+    session.mkp_path = compose_log_fullpath(alog_id);
+    session.os = host_os();
+    session.start_point_x = start_x;
+    session.start_point_y = start_y;
+    session.screen_width = width;
+    session.screen_height = height;
+    if (!alog_state.begin(std::move(session))) {
+      res.status = 409;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", "alog is already running"}}.dump(), "application/json");
+      return;
+    }
+
+    // Best-effort operator convenience, mirroring go and python: the coordinate already travels to
+    // the device as --stposx / --stposy, so a host without a cursor binding records the same macro.
+    move_cursor(start_x, start_y);
+
+    try {
+      alog(sfport, log_name, LogOption{width, height, start_x, start_y}, settings.sync_directive_timeout_ms);
+    } catch (const std::exception &exc) {
+      alog_state.abort(alog_id);
+      res.status = 500;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", exc.what()}}.dump(), "application/json");
+      return;
+    }
+    alog_state.mark_started(alog_id);
+    res.set_content(nlohmann::json{{"ok", true}, {"directive", "alog"}, {"id", alog_id}, {"log_name", log_name}, {"status", "started"}}.dump(), "application/json");
   });
 
   server.Post("/api/v1/directives/astop", [&](const httplib::Request &req, httplib::Response &res) {
@@ -416,25 +601,66 @@ int run_server(const std::vector<std::string> &argv) {
       res.set_content(nlohmann::json{{"ok", false}, {"error", "missing or invalid Authorization header"}}.dump(), "application/json");
       return;
     }
-    (void)req;
-    stop_record(sfport);
-    MacroRecord record;
-    record.name = "alog";
-    record.unique_id = random_id();
-    record.mkp_path = compose_log_fullpath(record.unique_id);
-    record.os = "win32";
-    // Query the recorded log length so aplay can size its replay window, matching the Go and Python
-    // ports. A failing atime keeps the duration at zero, which pins the window to its minimum.
     try {
-      const auto length = atime(sfport, record.mkp_path, settings.sync_directive_timeout_ms);
-      record.seconds = length.seconds;
-      record.milliseconds = length.milsec;
-    } catch (const std::exception &) {
-      record.seconds = 0;
-      record.milliseconds = 0;
+      stop_record(sfport);
+    } catch (const std::exception &exc) {
+      res.status = 500;
+      res.set_content(nlohmann::json{{"ok", false}, {"error", exc.what()}}.dump(), "application/json");
+      return;
     }
-    const auto persisted = store.insert(record);
-    res.set_content(nlohmann::json{{"ok", true}, {"directive", "astop"}, {"persisted", true}, {"macro_record_id", persisted.id}, {"record", { {"unique_id", persisted.unique_id} }}}.dump(), "application/json");
+    const auto stopped = alog_state.stop();
+    if (!stopped) {
+      res.set_content(nlohmann::json{{"ok", true}, {"directive", "astop"}, {"status", "The stop command has been sent."}}.dump(), "application/json");
+      return;
+    }
+    auto payload = nlohmann::json{{"ok", true}, {"directive", "astop"}, {"id", stopped->id}, {"status", "stopped"}};
+    if (!stopped->started) {
+      payload["persisted"] = false;
+      payload["persist_error"] = "alog session was not fully started";
+      res.set_content(payload.dump(), "application/json");
+      return;
+    }
+    // A store disabled with --db "" cannot persist anything, so say so instead of handing back the id of a
+    // write that never happened. Mirrors go/cmd/server/controllers/api.go, which rejects persistence the same
+    // way before it spends an atime round trip.
+    if (!store.available()) {
+      payload["persisted"] = false;
+      payload["persist_error"] = "database is not initialized";
+      res.set_content(payload.dump(), "application/json");
+      return;
+    }
+    // Query the recorded log length so aplay can size its replay window, matching the go and python
+    // ports. A failing atime keeps the duration at zero, which pins the window to its minimum.
+    int seconds = 0;
+    int milliseconds = 0;
+    try {
+      const auto length = atime(sfport, stopped->session.mkp_path, settings.sync_directive_timeout_ms);
+      seconds = length.seconds;
+      milliseconds = length.milsec;
+    } catch (const std::exception &) {
+      seconds = 0;
+      milliseconds = 0;
+    }
+    MacroRecord record;
+    record.name = stopped->session.name;
+    record.unique_id = stopped->session.unique_id;
+    record.mkp_path = stopped->session.mkp_path;
+    record.start_point_x = stopped->session.start_point_x;
+    record.start_point_y = stopped->session.start_point_y;
+    record.screen_width = stopped->session.screen_width;
+    record.screen_height = stopped->session.screen_height;
+    record.os = stopped->session.os;
+    record.seconds = seconds;
+    record.milliseconds = milliseconds;
+    try {
+      const auto persisted = store.insert(record);
+      payload["persisted"] = true;
+      payload["macro_record_id"] = persisted.id;
+    } catch (const std::exception &exc) {
+      payload["persisted"] = false;
+      payload["persist_error"] = exc.what();
+    }
+    res.set_content(payload.dump(), "application/json");
   });
 
   server.Get("/api/v1/directives/list", [&](const httplib::Request &req, httplib::Response &res) {
