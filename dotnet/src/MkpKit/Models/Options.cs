@@ -12,8 +12,13 @@ public sealed class LogOption
         var args = new List<string>();
         if (Width > 0) args.AddRange(["--w", Width.ToString()]);
         if (Height > 0) args.AddRange(["--h", Height.ToString()]);
-        if (StPosX >= 0) args.AddRange(["--stx", StPosX.ToString()]);
-        if (StPosY >= 0) args.AddRange(["--sty", StPosY.ToString()]);
+        // ../directives.md freezes the names: "-1 ... suppresses --stposx / --stposy so the
+        // firmware keeps its own default". --stx / --sty are not sent by any other port and the
+        // firmware has no such option, so a start point chosen through .NET silently never
+        // reached the device. The width / height spelling is still split across ports and is
+        // tracked in docs/parity-exceptions.md rather than changed blindly here.
+        if (StPosX >= 0) args.AddRange(["--stposx", StPosX.ToString()]);
+        if (StPosY >= 0) args.AddRange(["--stposy", StPosY.ToString()]);
         return args;
     }
 }

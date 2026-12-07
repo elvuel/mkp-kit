@@ -236,6 +236,17 @@ public static class ServerConfigLoader
 
 public static class ServerApp
 {
+    /// <summary>
+    /// Screen size stored when an alog request omits an axis or sends a non-positive one. One
+    /// missing axis replaces both, so a stored record never holds a 0x0 screen; that pair rule is
+    /// the invariant frozen in ../directives.md. Go asks the desktop instead
+    /// (robotgo.GetScreenSize, go/cmd/server/controllers/api.go:354), so this port keeps the
+    /// constant rust / cpp / node / java store. See docs/parity-exceptions.md.
+    /// </summary>
+    private const int FallbackScreenWidth = 1920;
+
+    private const int FallbackScreenHeight = 1080;
+
     public static void ConfigureServices(WebApplicationBuilder builder, ServerSettings settings, ISFSerialPort? port = null)
     {
         builder.Services.AddSingleton(settings);
@@ -371,15 +382,24 @@ public static class ServerApp
             var uniqueId = Guid.NewGuid().ToString("N")[..20];
             var startX = request.StPosX is >= 0 ? request.StPosX.Value : 0;
             var startY = request.StPosY is >= 0 ? request.StPosY.Value : 0;
+            // The pair rule, not a per-axis default: storing 0 for an omitted axis made the column
+            // indistinguishable from "unknown screen" and produced a 0x0 record.
+            var screenWidth = request.Width;
+            var screenHeight = request.Height;
+            if (screenWidth <= 0 || screenHeight <= 0)
+            {
+                screenWidth = FallbackScreenWidth;
+                screenHeight = FallbackScreenHeight;
+            }
             var session = new AlogSession(
                 logName,
                 uniqueId,
                 SFSerialPort.ComposeLogFullpath(uniqueId),
                 startX,
                 startY,
-                request.Width > 0 ? request.Width : 0,
-                request.Height > 0 ? request.Height : 0,
-                Environment.OSVersion.Platform.ToString().ToLowerInvariant());
+                screenWidth,
+                screenHeight,
+                HostOs());
 
             if (!state.TryStartAlog(session, out _))
             {
@@ -547,6 +567,20 @@ public static class ServerApp
         args.AddRange(option.CliArgs());
         return string.Join(' ', args.Where(static item => !string.IsNullOrWhiteSpace(item)));
     }
+
+    /// <summary>
+    /// Operating system of the host running this server, in the closed vocabulary every port stores
+    /// in macro_records.os: windows, linux, or darwin; anything else is unknown. Go stores
+    /// runtime.GOOS (go/cmd/server/controllers/api.go:365), which is why the value has to be the
+    /// platform name and not .NET's own enum: Environment.OSVersion.Platform used to leak
+    /// "win32s" on Windows and "unix" on both linux and macOS, splitting one host across three
+    /// strings a client cannot join against.
+    /// </summary>
+    public static string HostOs() =>
+        OperatingSystem.IsWindows() ? "windows"
+        : OperatingSystem.IsLinux() ? "linux"
+        : OperatingSystem.IsMacOS() ? "darwin"
+        : "unknown";
 
     private static CancellationTokenSource LinkTimeout(CancellationToken parent, int timeoutMs)
     {

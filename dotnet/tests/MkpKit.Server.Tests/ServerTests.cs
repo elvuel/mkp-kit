@@ -299,6 +299,61 @@ public sealed class ServerTests
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(stop)).StatusCode);
     }
 
+    [Fact]
+    public async Task AlogNamesTheDeviceFileAfterTheSessionId()
+    {
+        // log_name is the human label stored with the record; the session id is what the device
+        // command names. Whether dotnet has to prefix the /eMMC/applog directory the way every
+        // other port does is still open and registered in docs/parity-exceptions.md, so this
+        // asserts the id is what travels, not the composed path.
+        var dbPath = Path.Combine(Path.GetTempPath(), "mkp-dotnet-server-" + Guid.NewGuid(), "records.json");
+        var fake = new FakeServerPort();
+        await using var app = await StartServerAsync(fake, ServerSettings.Default with { RecordStorePath = dbPath });
+        var client = app.GetTestClient();
+        var auth = new AuthenticationHeaderValue("Bearer", await IssueTokenAsync(client));
+
+        var start = new HttpRequestMessage(HttpMethod.Post, "/api/v1/directives/alog");
+        start.Headers.Authorization = auth;
+        start.Content = JsonContent(new { log_name = "label-only" });
+        var startText = await (await client.SendAsync(start)).Content.ReadAsStringAsync();
+        using var started = JsonDocument.Parse(startText);
+        var uniqueId = started.RootElement.GetProperty("id").GetString()!;
+
+        Assert.Equal(20, uniqueId.Length);
+        Assert.Contains($"alog {uniqueId}", fake.AsyncCalls);
+        Assert.DoesNotContain("alog label-only", fake.AsyncCalls);
+    }
+
+    [Fact]
+    public async Task AlogWithoutScreenSizeStoresTheFallbackPairAndHostOs()
+    {
+        // One omitted axis replaces both, so a stored record never holds a 0x0 screen, and os
+        // names the recording host in the closed vocabulary instead of the .NET platform enum.
+        var dbPath = Path.Combine(Path.GetTempPath(), "mkp-dotnet-server-" + Guid.NewGuid(), "records.json");
+        await using var app = await StartServerAsync(new FakeServerPort(), ServerSettings.Default with { RecordStorePath = dbPath });
+        var client = app.GetTestClient();
+        var auth = new AuthenticationHeaderValue("Bearer", await IssueTokenAsync(client));
+
+        var start = new HttpRequestMessage(HttpMethod.Post, "/api/v1/directives/alog");
+        start.Headers.Authorization = auth;
+        start.Content = JsonContent(new { log_name = "pair-fallback" });
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(start)).StatusCode);
+
+        var stop = new HttpRequestMessage(HttpMethod.Post, "/api/v1/directives/astop");
+        stop.Headers.Authorization = auth;
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(stop)).StatusCode);
+
+        var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/directives/list?limits=10&name=pair-fallback");
+        list.Headers.Authorization = auth;
+        var listText = await (await client.SendAsync(list)).Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(listText);
+        var record = doc.RootElement.GetProperty("records")[0];
+
+        Assert.Equal(1920, record.GetProperty("screen_width").GetInt32());
+        Assert.Equal(1080, record.GetProperty("screen_height").GetInt32());
+        Assert.Contains(record.GetProperty("os").GetString(), new[] { "windows", "linux", "darwin", "unknown" });
+    }
+
     private static async Task<string> FirstRecordIdAsync(HttpClient client, AuthenticationHeaderValue auth)
     {
         var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/directives/list?limits=10");
@@ -359,7 +414,7 @@ public sealed class ServerTests
         public Task<string> AGetAsync(AGetOption option, CancellationToken cancellationToken = default) => Task.FromResult("downloaded");
         public Task<string> APutAsync(APutOption option, CancellationToken cancellationToken = default) => Task.FromResult("uploaded");
         public Task<string> AJson2LogAsync(AJSON2LogOption option, CancellationToken cancellationToken = default) => Task.FromResult("saved");
-        public Task<string> ALogAsync(string args = "", CancellationToken cancellationToken = default) => Task.FromResult("recording");
+        public Task<string> ALogAsync(string args = "", CancellationToken cancellationToken = default) { AsyncCalls.Add("alog " + args); return Task.FromResult("recording"); }
         public Task<string> AStopAsync(CancellationToken cancellationToken = default) => Task.FromResult("stopped");
         public Task<string> ACancelAsync(CancellationToken cancellationToken = default) => Task.FromResult("canceled");
         public Task APlayAsync(APlayOption option, CancellationToken cancellationToken = default) { AsyncCalls.Add($"aplay {SFSerialPort.ComposeLogFullpath(option.LogPath)} --delay {option.Delay}"); return Task.CompletedTask; }
