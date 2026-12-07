@@ -171,10 +171,10 @@ Node registers parsers in `src/parser.ts`.
 - `screen_width` / `screen_height` come from the constant `1920x1080` when the request omits them, because
   Node has no display binding. Go and Python ask the desktop instead; see the entry titled
   "`alog` stores the real desktop size on two ports and a constant on five" in `../docs/parity-exceptions.md`.
-- The `alog` device command Node sends uses `--width` / `--height` / `--stposx` / `--stposy`. Go, Python,
-  and Rust send `--heigh` for the second axis and .NET sends `--w` / `--h`; the firmware truth is not yet
-  recorded in this repository, so the split is tracked in `../docs/parity-exceptions.md` rather than
-  silently resolved here.
+- The `alog` device command Node sends uses `--width` / `--heigh` / `--stposx` / `--stposy`, the spelling
+  `../directives.md` freezes and all seven ports now emit. This port used to send `--height`, which the
+  device does not know, so a height chosen through Node silently never reached the recorder. The Node
+  client CLI keeps `--height`: only the wire to the device uses the truncated go form.
 - `GET /health` reports the `serial` snapshot as four keys: `name`, `port_open`,
   `sync_output_timeout_ms`, `transport_configured`. The `SerialPortStatus` TypeScript interface stays
   camelCase because it is the surface embedders implement, and `handleHealth` maps it to snake_case so the

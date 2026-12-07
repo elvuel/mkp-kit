@@ -10,13 +10,15 @@ public sealed class LogOption
     public IReadOnlyList<string> CliArgs()
     {
         var args = new List<string>();
-        if (Width > 0) args.AddRange(["--w", Width.ToString()]);
-        if (Height > 0) args.AddRange(["--h", Height.ToString()]);
-        // ../directives.md freezes the names: "-1 ... suppresses --stposx / --stposy so the
-        // firmware keeps its own default". --stx / --sty are not sent by any other port and the
-        // firmware has no such option, so a start point chosen through .NET silently never
-        // reached the device. The width / height spelling is still split across ports and is
-        // tracked in docs/parity-exceptions.md rather than changed blindly here.
+        if (Width > 0) args.AddRange(["--width", Width.ToString()]);
+        if (Height > 0) args.AddRange(["--heigh", Height.ToString()]);
+        // ../directives.md freezes the four device-flag names: --width / --heigh / --stposx /
+        // --stposy, and "-1 ... suppresses --stposx / --stposy so the firmware keeps its own
+        // default". This port used to answer with --w / --h and --stx / --sty, which no other
+        // port sends and no firmware option documents, so an axis or a start point chosen
+        // through .NET silently never reached the device. --heigh is the truncated go wire
+        // form (go/types_cli.go:55-61); the client CLI in MkpKit.Client still takes --height,
+        // which is the spelling every other port's CLI takes too.
         if (StPosX >= 0) args.AddRange(["--stposx", StPosX.ToString()]);
         if (StPosY >= 0) args.AddRange(["--stposy", StPosY.ToString()]);
         return args;

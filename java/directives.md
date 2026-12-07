@@ -163,10 +163,10 @@ Java registers parsers in `core/src/main/java/io/github/elvuel/mkpkit/java/Direc
   or sends a non-positive one. Asking the desktop from the JVM needs `java.awt.Toolkit`, which throws
   in headless mode, so Java stores the same constant as Rust, C++, Node, and .NET. Go and Python ask
   the desktop instead; see the screen-size entry in `../docs/parity-exceptions.md`.
-- The `alog` device command Java sends uses `--width` / `--height` / `--stposx` / `--stposy`. Go,
-  Python, and Rust send `--heigh` for the second axis and .NET sends `--w` / `--h`. Java also sends
-  the composed `/eMMC/applog/<id>.log` path while Go, Python, Rust, and .NET send the bare `id`.
-  Neither split is decided here; both are tracked in `../docs/parity-exceptions.md`.
+- The `alog` device command Java sends uses `--width` / `--heigh` / `--stposx` / `--stposy`, the spelling
+  `../directives.md` freezes and all seven ports now emit; Java sent `--height` until this change. The Java
+  client CLI keeps `--height`. Java does still send the composed `/eMMC/applog/<id>.log` path while Go,
+  Python, Rust, and .NET send the bare `id`; that split is tracked in `../docs/parity-exceptions.md`.
 - `POST /api/v1/directives/alog` ignores an `os` field in the request body. It used to be stored
   verbatim, which made the column describe the client instead of the machine that recorded the macro.
 - `GET /health` reports the recording session as `{running, started, current_id}` and answers

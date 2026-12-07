@@ -155,9 +155,10 @@ Java 在 `core/src/main/java/io/github/elvuel/mkpkit/java/DirectiveParsing.java`
 - 请求省略某根轴或传入非正数时，`screen_width` / `screen_height` 取常量 `1920x1080`。JVM 询问桌面需要
   `java.awt.Toolkit`，在无头模式下会抛异常，因此 Java 与 Rust、C++、Node、.NET 一样存常量；Go 与 Python 询问桌面。
   见 `../docs/parity-exceptions.md` 的屏幕尺寸条目。
-- Java 下发的 `alog` 设备指令使用 `--width` / `--height` / `--stposx` / `--stposy`。Go、Python、Rust 的第二根轴
-  写作 `--heigh`，.NET 写作 `--w` / `--h`。Java 还下发拼装后的 `/eMMC/applog/<id>.log` 路径，而 Go、Python、Rust、
-  .NET 下发裸 `id`。这两处分歧都不在此处定论，登记在 `../docs/parity-exceptions.md`。
+- Java 下发的 `alog` 设备指令使用 `--width` / `--heigh` / `--stposx` / `--stposy`，也就是 `../directives.md`
+  冻结、现由七个语言端一致下发的拼写；Java 在本项改动之前下发的是 `--height`。Java 客户端 CLI 仍写作 `--height`。
+  Java 仍下发拼装后的 `/eMMC/applog/<id>.log` 路径，而 Go、Python、Rust、.NET 下发裸 `id`，该分歧登记在
+  `../docs/parity-exceptions.md`。
 - `POST /api/v1/directives/alog` 忽略请求体中的 `os` 字段。该字段过去被原样存库，导致该列描述的是调用方而不是执行录制的机器。
 - `GET /health` 以 `{running, started, current_id}` 报告录制会话并回答 `db_ready`。此前返回
   `{running, id, name, mkp_path, started_at}` 且没有 `db_ready`；被移除的字段仍可通过 `list` 与 `records/:id` 获取。

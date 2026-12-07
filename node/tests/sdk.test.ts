@@ -105,7 +105,7 @@ test("Controller.startRecord and startRecord build the same alog args", async ()
   // The controller used to emit --stx / --sty, names the firmware never sees.
   assert.equal(transport.sent.length, 2);
   assert.equal(transport.sent[0], transport.sent[1]);
-  assert.equal(transport.sent[1], "alog /eMMC/applog/demo.log --width 1920 --height 1080 --stposy 30");
+  assert.equal(transport.sent[1], "alog /eMMC/applog/demo.log --width 1920 --heigh 1080 --stposy 30");
 });
 
 test("function-style alog uses sync parser path", async () => {

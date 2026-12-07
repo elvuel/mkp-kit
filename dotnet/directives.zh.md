@@ -167,10 +167,10 @@
 - 请求省略某根轴或传入非正数时，`screen_width` / `screen_height` 成对回落到常量 `1920x1080`。.NET 在此没有显示
   绑定，因此与 Rust、C++、Node、Java 一样存常量；Go 与 Python 询问桌面。见 `../docs/parity-exceptions.md` 的屏幕
   尺寸条目。
-- .NET 下发的 `alog` 设备指令把几何量写作 `--w` / `--h`，而 Go、Python、Rust 写作 `--width` / `--heigh`，
-  C++、Node、Java 写作 `--width` / `--height`。`--stposx` / `--stposy` 现已与所有语言端一致：本端此前下发
-  `--stx` / `--sty`，既没有其他语言端下发，也没有固件文档支持，因此在 .NET 侧选择的起点实际上从未到达设备。
-  几何量拼写分歧登记在 `../docs/parity-exceptions.md`，不在此处臆断。
+- .NET 下发的 `alog` 设备指令把几何量写作 `--width` / `--heigh`，`--stposx` / `--stposy` 也与所有语言端一致。
+  本端此前下发 `--w` / `--h` 与 `--stx` / `--sty`，既没有其他语言端下发，也没有固件文档支持，因此在 .NET 侧
+  选择的某根轴或起点实际上从未到达设备。四个 flag 名由 `../directives.md` 冻结；.NET 客户端 CLI 仍写作
+  `--height`，与其他语言端的 CLI 一致。
 - `alog` 设备指令携带裸录制 id，而 C++、Node、Java 携带拼装后的 `/eMMC/applog/<id>.log`。`mkp_path` 始终是
   拼装路径，因此入库数据一致，只有指令文本不同。见 `../docs/parity-exceptions.md` 的文件命名条目。
 - `GET /health` 返回规范的顶层响应体（`ok`、`status`、`ready`、`db_ready`、`serial`、`alog`、`replay`），但其中

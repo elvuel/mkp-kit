@@ -226,7 +226,7 @@ test("server alog and astop persist a record", async () => {
   // an omitted width / height becomes the 1920x1080 fallback instead of 0x0.
   assert.equal(
     fake.startRecordingCalls[0],
-    `/eMMC/applog/${sessionId}.log --width 1920 --height 1080 --stposx 0 --stposy 0`
+    `/eMMC/applog/${sessionId}.log --width 1920 --heigh 1080 --stposx 0 --stposy 0`
   );
   assert.equal(app.state.alogRunning, true);
   assert.equal(app.state.alogStarted, true);
@@ -273,7 +273,7 @@ test("server alog forwards caller geometry and clamps the -1 sentinel", async ()
   const body = (await parseJson(response)) as Record<string, unknown>;
   assert.equal(
     fake.startRecordingCalls[0],
-    `/eMMC/applog/${String(body.id)}.log --width 2560 --height 1440 --stposx 0 --stposy 60`
+    `/eMMC/applog/${String(body.id)}.log --width 2560 --heigh 1440 --stposx 0 --stposy 60`
   );
 
   // The sentinel never survives into the session, so the device command, the stored row, and a

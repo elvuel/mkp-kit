@@ -430,7 +430,7 @@ public final class ServerApp implements AutoCloseable {
             args.add(String.valueOf(width));
         }
         if (height > 0) {
-            args.add("--height");
+            args.add("--heigh");
             args.add(String.valueOf(height));
         }
         if (stposx >= 0) {

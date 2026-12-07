@@ -165,9 +165,9 @@ Node 在 `src/parser.ts` 中注册 parser。
 - 请求未提供宽高时，`screen_width` / `screen_height` 写入常量 `1920x1080`，因为 Node 没有显示器绑定。
   Go 与 Python 会去询问桌面；见 `../docs/parity-exceptions.md` 中标题为
   "`alog` stores the real desktop size on two ports and a constant on five" 的条目。
-- Node 下发的 `alog` 设备指令使用 `--width` / `--height` / `--stposx` / `--stposy`。Go、Python、Rust 的第二根
-  轴写作 `--heigh`，.NET 写作 `--w` / `--h`；固件真实拼写在仓库里尚无记录，因此该分歧登记在
-  `../docs/parity-exceptions.md`，而不是在此静默统一。
+- Node 下发的 `alog` 设备指令使用 `--width` / `--heigh` / `--stposx` / `--stposy`，也就是 `../directives.md`
+  冻结、现由七个语言端一致下发的拼写。本端此前下发 `--height`，而设备并不认识该 flag，因此在 Node 侧选择的高度
+  实际上从未到达录制器。Node 客户端 CLI 仍写作 `--height`：只有发往设备的指令线使用 go 的截断写法。
 - `GET /health` 的 `serial` 快照只有四个键：`name`、`port_open`、`sync_output_timeout_ms`、
   `transport_configured`。`SerialPortStatus` 这个 TypeScript 接口保持 camelCase，因为它是宿主应用要实现的面；
   `handleHealth` 在 HTTP 边界把它映射成 snake_case，使响应体与其它六端命名同一事实的方式一致。

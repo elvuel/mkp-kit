@@ -173,7 +173,10 @@ public final class SFSerialPort implements AutoCloseable {
         return normalized.startsWith("/eMMC/applog/") ? normalized : "/eMMC/applog/" + normalized;
     }
 
-    private static String buildAlogDirective(String logName, Models.LogOption option) {
+    // Package-private so AlogFlagTests can pin the device-flag spelling frozen in
+    // ../directives.md without driving a transport. The recorder takes the truncated
+    // --heigh of the go baseline (go/types_cli.go:55-61), not --height.
+    static String buildAlogDirective(String logName, Models.LogOption option) {
         List<String> args = new ArrayList<>();
         args.add("alog");
         args.add(composeLogFullpath(logName));
@@ -183,7 +186,7 @@ public final class SFSerialPort implements AutoCloseable {
                 args.add(String.valueOf(option.width()));
             }
             if (option.height() != null && option.height() > 0) {
-                args.add("--height");
+                args.add("--heigh");
                 args.add(String.valueOf(option.height()));
             }
             if (option.stposx() != null && option.stposx() > -1) {

@@ -35,7 +35,7 @@ export function buildAlogArgs(logName: string, opt?: LogOption): string {
     args.push("--width", String(opt.width));
   }
   if (opt?.height !== undefined && opt.height > 0) {
-    args.push("--height", String(opt.height));
+    args.push("--heigh", String(opt.height));
   }
   if (opt?.stposx !== undefined && opt.stposx > -1) {
     args.push("--stposx", String(opt.stposx));

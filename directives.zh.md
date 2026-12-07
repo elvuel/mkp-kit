@@ -93,6 +93,7 @@
 - 哨兵值：`-1` 表示“未指定”，只在 directive、CLI 与 SDK 层有效，此时会省略 `--stposx` / `--stposy`，由固件使用自身默认值。`-1` 是协议标记而不是屏幕坐标，绝不可以作为记录坐标写入存储。
 - HTTP 归一化：`POST /api/v1/directives/alog` 会先把缺失、`null` 或负数的 `stposx` / `stposy` 归一化为 `0`，再执行后续动作。归一化后的值就是发给设备的值、持久化为 `start_point_x` / `start_point_y` 的值，也是之后 `aplay` 读回的值，因此入库坐标恒大于等于 `0`。
 - 屏幕尺寸：`width` / `height` 持久化为 `screen_width` / `screen_height`，表示录制时所在显示器的尺寸。HTTP 层按“成对”规则归一化：只要任一根轴缺失、`null` 或非正数，两根轴一起替换，因此入库记录绝不会出现 0 尺寸屏幕。各语言端替换成什么值（真实桌面尺寸还是常量）仍不一致，见 `docs/parity-exceptions.md`。
+- 设备指令 flag 名：`alog` 设备指令把可选参数写作 `--width` / `--heigh` / `--stposx` / `--stposy`，七个语言端都由各自的单一参数构造函数发出这四个 flag，而不是在调用点临时拼装。`--heigh` 是 go 截断后的设备侧写法（`go/types_cli.go:55-61`），并非 `--height`：各语言端的客户端 CLI 一律保留 `--height`，因此截断只存在于发往设备的指令线上。本仓库没有抓到过能证明录制器接受哪种拼写的固件记录；此处冻结 go 基线拼写是为了让七个语言端不再分叉，将来抓到真实固件行为时应当修订本条，而不是只改某一个语言端。
 - 会话标识：`POST /api/v1/directives/alog` 返回 `id`，端口让设备写入的日志文件名用的是这个 `id`，而不是 `log_name`。`mkp_path` 就是同一个文件，因此 `astop` 执行的 `atime` 与之后的 `aplay` 都能定位到设备真正写入的录制。`log_name` 只是随记录保存的人类可读标签，绝不决定文件名。directive 如何书写该文件名目前仍不统一：go、python、rust、dotnet 下发裸 `id`，而 node、cpp、java 下发 `mkp_path` 形式 `/eMMC/applog/<id>.log`，见 `docs/parity-exceptions.md`。
 - 会话生命周期：端口先声明占用会话再下发 directive，只有设备接受之后才把会话标记为 started。若设备拒绝，端口释放会话并返回 `500` 与 `{"ok": false, "error": ...}`，这样一次失败的启动不会让端口永久回答 `409`，`astop` 也不会持久化一份从未真正开始的录制。
 - 宿主操作系统：记录的 `os` 列表示执行录制的机器，取值限定在 `windows`、`linux`、`darwin`，无法归类时为 `unknown`。该值由服务器推导，绝不从请求体读取。

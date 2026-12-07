@@ -47,7 +47,7 @@ std::vector<std::string> LogOption::cli_args() const {
     args.insert(args.end(), {"--width", std::to_string(width)});
   }
   if (height > 0) {
-    args.insert(args.end(), {"--height", std::to_string(height)});
+    args.insert(args.end(), {"--heigh", std::to_string(height)});
   }
   if (stposx > -1) {
     args.insert(args.end(), {"--stposx", std::to_string(stposx)});

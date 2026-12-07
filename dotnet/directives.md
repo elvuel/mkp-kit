@@ -171,11 +171,11 @@ Additional notes:
 - `screen_width` / `screen_height` fall back to the constant `1920x1080` as a pair when an axis is omitted
   or non-positive. .NET has no display binding here, so it stores the same constant as Rust, C++, Node, and
   Java; Go and Python ask the desktop instead. See the screen-size entry in `../docs/parity-exceptions.md`.
-- The `alog` device command .NET sends spells the geometry `--w` / `--h`, while Go, Python, and Rust send
-  `--width` / `--heigh` and C++, Node, and Java send `--width` / `--height`. `--stposx` / `--stposy` now match
-  every port: this port used to send `--stx` / `--sty`, which no other port sends and no firmware option
-  documents, so a start point chosen through .NET silently never reached the device. The geometry split is
-  tracked in `../docs/parity-exceptions.md` rather than guessed at here.
+- The `alog` device command .NET sends spells the geometry `--width` / `--heigh`, and `--stposx` / `--stposy`
+  match every port. This port used to answer with `--w` / `--h` and `--stx` / `--sty`, which no other port sends
+  and no firmware option documents, so an axis or a start point chosen through .NET silently never reached the
+  device. `../directives.md` freezes the four names; the .NET client CLI keeps `--height`, like every other
+  port's CLI.
 - The `alog` device command carries the bare recording id, while C++, Node, and Java send the composed
   `/eMMC/applog/<id>.log`. `mkp_path` is always the composed path, so stored rows agree; only the directive
   text differs. See the file-naming entry in `../docs/parity-exceptions.md`.

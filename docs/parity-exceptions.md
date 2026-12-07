@@ -157,26 +157,6 @@ Related fix in the same task: java clamped `stposx` / `stposy` at the `alog` wri
 - Validation notes: C++ was exercised live (`log_name: "   "` returned `400 log_name is required`). dotnet rejects through `ApiError(400, "missing log_name")`, covered by the existing `ServerTests` suite. go, python, rust, node, and java were read from source, not exercised.
 - Follow-up: Decide once. Recommended: trim and reject empty with `{"ok": false, "error": "log_name is required"}`, since the value is a file label. Then fix go, python, and rust in one change, and change dotnet's string to the shared one. Remove this entry afterwards.
 
-## The `alog` geometry flags are spelled three different ways
-
-- Status: temporary
-- Affected languages: go, python, rust (`--width` / `--heigh`); cpp, node, java (`--width` / `--height`); dotnet (`--w` / `--h`)
-- Shared surface: directive, model
-- Scope: the width and height flags of the `alog` device command, produced by the `LogOption` argument builder of each port
-- Baseline: `../directives.md` freezes `--stposx` / `--stposy`, and all seven ports now send those two identically. The root document deliberately does not name the two geometry flags, because this repository holds no recorded firmware truth for them.
-- Current difference:
-  - go `LogOption.CliArgs` (`go/types_cli.go:55-61`), python `LogOption.cli_args` (`python/src/mkp_python/models.py:102-105`), and rust `LogOption::cli_args` (`rust/src/models.rs:105-110`, pinned by the test at `:791-796`) send `--width` and `--heigh`.
-  - cpp `LogOption::cli_args` (`cpp/src/models.cpp:46-51`), node `buildAlogArgs` (`node/src/sdk.ts:34-38`), and java `SFSerialPort.buildAlogDirective` (`java/core/src/main/java/io/github/elvuel/mkpkit/java/SFSerialPort.java:181-188`) plus the java server builder (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:428-435`) send `--width` and `--height`.
-  - dotnet `LogOption.CliArgs` (`dotnet/src/MkpKit/Models/Options.cs:13-14`) sends `--w` and `--h`.
-- Reason: each port transcribed the flag names from a different source. No firmware capture, datasheet, or device log in this repository records which spelling the recorder accepts, and the truncated `--heigh` is what the go comment documents as the wire form, so changing three of seven spellings blindly could break the one port that happens to be correct.
-- User-visible impact: a device that ignores an unknown flag records the session without the caller geometry, and which geometry is lost depends on which port started the recording. The same HTTP body therefore produces different device behaviour on different ports. `--w` needs extra care before anyone reuses it: it is also the `m10` wheel flag on the ports that carry both (`dotnet/src/MkpKit/Models/Options.cs:87`, `java/core/src/main/java/io/github/elvuel/mkpkit/java/M10Option.java:66`, `node/src/models.ts:270`, `cpp/src/models.cpp:149`), so the collision is only ever observable inside `alog`.
-- Required doc updates:
-  - `directives.md` / `directives.zh.md` — freeze one spelling under `### alog` once firmware truth exists.
-  - The node, java, cpp, and dotnet `directives.md` / `directives.zh.md` already state the split and link this entry. Done.
-  - go, python, and rust need no note while they hold the spelling this entry treats as the baseline.
-- Validation notes: Established by reading every argument builder above plus the recorded expectations at `node/tests/sdk.test.ts:108` and `node/tests/server.test.ts:198` and `:245`. None of these commands was sent to a device, so which spelling firmware accepts is unknown.
-- Follow-up: capture one real `alog` exchange from firmware, then move all seven ports onto that spelling in a single change and delete this entry. Until then no port should "fix" its own spelling in isolation.
-
 ## The `alog` directive names the recording file two different ways
 
 - Status: temporary
