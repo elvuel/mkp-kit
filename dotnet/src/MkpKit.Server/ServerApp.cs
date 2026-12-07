@@ -292,15 +292,27 @@ public static class ServerApp
 
         app.MapGet("/healthz", () => Results.Json(new { status = "ok", language = MkpKitInfo.Language, stage = MkpKitInfo.Stage, service = "mkp-server" }));
 
-        app.MapGet("/health", (ISFSerialPort port, ServerApiState state) => Results.Json(new
+        app.MapGet("/health", (ISFSerialPort port, ServerApiState state, IMacroRecordStore store) =>
         {
-            ok = true,
-            status = "up",
-            ready = true,
-            serial = port.SnapshotStatus(),
-            alog = SerializeAlog(state.SnapshotAlogState()),
-            replay = SerializeReplay(state.SnapshotReplayState())
-        }));
+            var serial = port.SnapshotStatus();
+            // The store is registered by ConfigureServices and the server does not start without it,
+            // so this is the constant rust reports rather than the pointer test go uses. The key set
+            // (ok, status, ready, db_ready, serial, alog, replay), the status values up / degraded,
+            // and ready folding every readiness signal this port can observe are the canonical body
+            // the other six ports answer with; see docs/parity-exceptions.md.
+            var dbReady = store is not null;
+            var ready = serial.PortOpen && serial.TransportConfigured && dbReady;
+            return Results.Json(new
+            {
+                ok = true,
+                status = ready ? "up" : "degraded",
+                ready,
+                db_ready = dbReady,
+                serial,
+                alog = SerializeAlog(state.SnapshotAlogState()),
+                replay = SerializeReplay(state.SnapshotReplayState())
+            });
+        });
 
         app.MapPost("/api/v1/auth/login", (LoginRequest request, ServerSettings settings) => Login(request, settings));
         app.MapPost("/api/v1/auth/token", (LoginRequest request, ServerSettings settings) => Login(request, settings));
@@ -412,10 +424,13 @@ public static class ServerApp
                 state.MarkAlogStarted(uniqueId);
                 return Results.Json(new { ok = true, directive = "alog", id = uniqueId, log_name = logName, status = "started" });
             }
-            catch
+            catch (Exception ex)
             {
+                // Release the claim so a failed start cannot leave the port answering 409 forever,
+                // then answer the canonical 500 body: go returns {ok: false, error: err} here
+                // (api.go:404), and an unhandled rethrow would reach the client as an empty 500.
                 state.ResetAlog(uniqueId);
-                throw;
+                return ApiError(500, ex.Message);
             }
         });
 

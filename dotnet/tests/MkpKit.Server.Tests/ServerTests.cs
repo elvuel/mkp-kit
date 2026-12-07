@@ -354,6 +354,60 @@ public sealed class ServerTests
         Assert.Contains(record.GetProperty("os").GetString(), new[] { "windows", "linux", "darwin", "unknown" });
     }
 
+    [Fact]
+    public async Task AlogDeviceFailureAnswersCanonicalErrorAndReleasesTheSession()
+    {
+        // go answers the failed start with {ok: false, error} (api.go:404). A bare rethrow reached
+        // the client as an empty 500, and a claim left behind would have made every later alog a 409.
+        var dbPath = Path.Combine(Path.GetTempPath(), "mkp-dotnet-server-" + Guid.NewGuid(), "records.json");
+        var fake = new FakeServerPort { FailALog = true };
+        await using var app = await StartServerAsync(fake, ServerSettings.Default with { RecordStorePath = dbPath });
+        var client = app.GetTestClient();
+        var auth = new AuthenticationHeaderValue("Bearer", await IssueTokenAsync(client));
+
+        var first = new HttpRequestMessage(HttpMethod.Post, "/api/v1/directives/alog");
+        first.Headers.Authorization = auth;
+        first.Content = JsonContent(new { log_name = "device-failure" });
+        var failed = await client.SendAsync(first);
+        var failedText = await failed.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(failedText);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("device refused alog", doc.RootElement.GetProperty("error").GetString());
+
+        fake.FailALog = false;
+        var retry = new HttpRequestMessage(HttpMethod.Post, "/api/v1/directives/alog");
+        retry.Headers.Authorization = auth;
+        retry.Content = JsonContent(new { log_name = "after-failure" });
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(retry)).StatusCode);
+    }
+
+    [Fact]
+    public async Task HealthReportsTheCanonicalBodyWithDbReady()
+    {
+        // Every port answers ok, status, ready, db_ready, serial, alog, replay, and dotnet used to
+        // hard-code status / ready and omit db_ready entirely.
+        var dbPath = Path.Combine(Path.GetTempPath(), "mkp-dotnet-server-" + Guid.NewGuid(), "records.json");
+        await using var app = await StartServerAsync(new FakeServerPort(), ServerSettings.Default with { RecordStorePath = dbPath });
+        var client = app.GetTestClient();
+
+        var text = await (await client.GetAsync("/health")).Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.Equal("up", root.GetProperty("status").GetString());
+        Assert.True(root.GetProperty("ready").GetBoolean());
+        Assert.True(root.GetProperty("db_ready").GetBoolean());
+        Assert.True(root.GetProperty("serial").GetProperty("port_open").GetBoolean());
+        var alog = root.GetProperty("alog");
+        Assert.False(alog.GetProperty("running").GetBoolean());
+        Assert.False(alog.GetProperty("started").GetBoolean());
+        Assert.Equal(string.Empty, alog.GetProperty("current_id").GetString());
+        Assert.True(root.TryGetProperty("replay", out _));
+    }
+
     private static async Task<string> FirstRecordIdAsync(HttpClient client, AuthenticationHeaderValue auth)
     {
         var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/directives/list?limits=10");
@@ -387,6 +441,7 @@ public sealed class ServerTests
     {
         public int LogLengthSeconds { get; set; } = 1;
         public int LogLengthMilsec { get; set; } = 2;
+        public bool FailALog { get; set; }
         public List<string> AsyncCalls { get; } = [];
 
         public string Name => "COM77";
@@ -414,7 +469,15 @@ public sealed class ServerTests
         public Task<string> AGetAsync(AGetOption option, CancellationToken cancellationToken = default) => Task.FromResult("downloaded");
         public Task<string> APutAsync(APutOption option, CancellationToken cancellationToken = default) => Task.FromResult("uploaded");
         public Task<string> AJson2LogAsync(AJSON2LogOption option, CancellationToken cancellationToken = default) => Task.FromResult("saved");
-        public Task<string> ALogAsync(string args = "", CancellationToken cancellationToken = default) { AsyncCalls.Add("alog " + args); return Task.FromResult("recording"); }
+        public Task<string> ALogAsync(string args = "", CancellationToken cancellationToken = default)
+        {
+            if (FailALog)
+            {
+                return Task.FromException<string>(new InvalidOperationException("device refused alog"));
+            }
+            AsyncCalls.Add("alog " + args);
+            return Task.FromResult("recording");
+        }
         public Task<string> AStopAsync(CancellationToken cancellationToken = default) => Task.FromResult("stopped");
         public Task<string> ACancelAsync(CancellationToken cancellationToken = default) => Task.FromResult("canceled");
         public Task APlayAsync(APlayOption option, CancellationToken cancellationToken = default) { AsyncCalls.Add($"aplay {SFSerialPort.ComposeLogFullpath(option.LogPath)} --delay {option.Delay}"); return Task.CompletedTask; }
