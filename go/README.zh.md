@@ -90,6 +90,59 @@ func main() {
 - `cmd/server/`：Go 版 HTTP server 实现
 - `doc/controller_mouse_move*.md`：Go 版鼠标轨迹说明
 
+### HTTP Server
+
+```powershell
+cd D:\projects\mkp-kit\go
+$env:SF_PORT = "COM5"
+$env:JWT_SECRET = "change-me"
+$env:JWT_USER = "admin"
+$env:JWT_PASSWORD = "admin123"
+go run .\cmd\server -c .\server.json
+```
+
+`-c` 可以省略，`-version` 只打印版本并退出。未提供 `-c` 时，server 依次查找 `./server.json`、`~/.mkp/server.json`，两者都不存在时使用内置默认值启动。`SF_PORT` 为空时，server 会自动探测第一个 MKP 串口。
+
+主要路由：
+
+- `GET /health`（`ok`、`status`、`ready`、`db_ready`、`serial`、`alog`、`replay`）
+- `POST /api/v1/auth/token`（返回 `token`、`token_type`、`expires_in`）
+- `GET /api/v1/version`
+- `GET /api/v1/directives/list`
+- `GET /api/v1/directives/records/:id`
+- `DELETE /api/v1/directives/records/:id`
+- `GET /api/v1/directives/replay/status`
+- `POST /api/v1/directives/alog`
+- `POST /api/v1/directives/astop`
+- `POST /api/v1/directives/aplay/:id`
+- `POST /api/v1/directives/acancel`
+
+当前 Go server 还额外支持：
+
+- 基于 `server.json` 的配置加载，并支持逐项环境变量覆盖（`SF_PORT` / `PORT` / `APP_MODE` / `JWT_*` / `MUTE_JWT_AUTH` / `DB_DRIVER` / `DB_DSN` / `MKP_*_TIMEOUT_MS`）
+- `/api/v1/directives/*` 全部要求 HMAC SHA256 JWT，仅在设置了 `MUTE_JWT_AUTH` 且 Gin 处于 debug 模式时跳过
+- 基于 gorm 的记录存储，支持 `sqlite3`（默认）、`mysql`、`postgres`
+- CORS 与 `GET`、`POST`、`DELETE` 的 `OPTIONS` 预检
+
+`alog` 要求提供 `log_name` 字段（缺失返回 `400`），并独占一个录制会话：会话进行中再次 `alog` 返回 `409`；`astop` 结束该会话并把会话信息落库，返回 `persisted` 以及 `macro_record_id` 或 `persist_error`。没有活动会话时，`astop` 仍会停止设备，并返回 `status: "The stop command has been sent."` 且不落库。`GET /health` 在 `alog` 字段下镜像该会话（`running`、`started`、`current_id`）。
+
+有两处 `alog` 细节与其他端口有意不同，并已登记在 [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md)：`width` / `height` 缺省或非正数时存入真实桌面尺寸，而不是共享的 `1920x1080` 常量；`log_name` 只包含空白字符时仍会通过校验。
+
+### HTTP Client
+
+```powershell
+go run .\cmd\client auth login --username admin --password admin123
+go run .\cmd\client auth token
+go run .\cmd\client list --limits 10
+go run .\cmd\client recording --name demo --width 1920 --height 1080 --stposx 10 --stposy 20
+go run .\cmd\client stop
+go run .\cmd\client replay --id <record_id>
+go run .\cmd\client remove --id <record_id>
+go run .\cmd\client version
+```
+
+`cmd/client` 通过 HTTP 访问上述 server，本身不打开串口。`--server/-s`（或 `MKP_SERVER`，默认 `http://127.0.0.1:8080`）指定 server 地址，`--mode debug` 完全跳过 bearer token，`--config`（或 `MKP_CONFIG_PATH`，否则 `./client.json`，否则 `~/.mkp/client.json`）指定缓存 token、账号密码与版本号的配置文件。使用托管 token 时遇到 `401` 会自动重新获取并重试一次。
+
 ## 仓库结构
 
 以下路径均相对于 `mkp-kit/go/`。

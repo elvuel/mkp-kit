@@ -94,6 +94,34 @@ $env:MKP_PASSWORD = "admin123"
 cargo run --bin mkp-server
 ```
 
+每一项设置都同时接受不带前缀的写法（`SF_PORT`、`PORT`、`JWT_SECRET`、`JWT_USER`、`JWT_PASSWORD`、`MUTE_JWT_AUTH`）。`MKP_PORT` 默认 `8080`，`MKP_DATABASE_URL` 默认 `sqlite:///mkp.db`，记录存储是由 `rusqlite` 管理的单个 SQLite 文件。
+
+主要路由：
+
+- `GET /health`（`ok`、`status`、`ready`、`db_ready`、`serial`、`alog`、`replay`）
+- `POST /api/v1/auth/token`（返回 `token`、`token_type`、`expires_in`）
+- `GET /api/v1/version`
+- `GET /api/v1/directives/list`
+- `GET /api/v1/directives/records/{record_id}`
+- `DELETE /api/v1/directives/records/{record_id}`
+- `GET /api/v1/directives/replay/status`
+- `POST /api/v1/directives/alog`
+- `POST /api/v1/directives/astop`
+- `POST /api/v1/directives/aplay/{record_id}`
+- `POST /api/v1/directives/acancel`
+
+当前 Rust server 还额外支持：
+
+- `/api/v1/directives/*` 的每个处理函数内部都校验 HMAC SHA256 JWT，而 `/health`、`/api/v1/auth/token`、`/api/v1/version` 保持开放
+- 逐项超时覆盖（`MKP_SYNC_DIRECTIVE_TIMEOUT_MS`、`MKP_ASYNC_DIRECTIVE_TIMEOUT_MS`、`MKP_DB_TIMEOUT_MS`、`MKP_REPLAY_COMPLETION_GRACE_MS`、`MKP_REPLAY_MIN_DURATION_MS`）
+- `APP_MODE` / `RUN_MODE` / `GIN_MODE` / `MKP_MODE` 四种运行模式变量等价
+
+路由路径保留 Axum 的花括号写法（`{record_id}`），与其他端口使用的 `:id` 写法不同；同时 server 没有注册 CORS 层，浏览器调用方需要前置代理，这一点与 Go、Node、C++、.NET、Java server 不同。
+
+`alog` 独占一个录制会话：会话进行中再次 `alog` 返回 `409`；`astop` 结束该会话并把会话信息落库，返回 `persisted` 以及 `macro_record_id` 或 `persist_error`。没有活动会话时，`astop` 仍会停止设备，并返回 `status: "The stop command has been sent."` 且不落库。`GET /health` 在 `alog` 字段下镜像该会话（`running`、`started`、`current_id`）。
+
+有两处 `alog` 细节与其他端口有意不同，并已登记在 [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md)：`log_name` 不做空值校验；`width` / `height` 缺省或非正数时存入 `1920x1080` 常量，而不是向宿主机查询真实桌面尺寸（只有 go 与 python 会查询）。
+
 ### CLI
 
 ```powershell

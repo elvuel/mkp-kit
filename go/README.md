@@ -90,6 +90,59 @@ Common directive examples:
 - `cmd/server/`: Go HTTP server implementation
 - `doc/controller_mouse_move*.md`: Go-specific mouse trajectory guide
 
+### HTTP Server
+
+```powershell
+cd D:\projects\mkp-kit\go
+$env:SF_PORT = "COM5"
+$env:JWT_SECRET = "change-me"
+$env:JWT_USER = "admin"
+$env:JWT_PASSWORD = "admin123"
+go run .\cmd\server -c .\server.json
+```
+
+`-c` is optional and `-version` prints the version and exits. Without `-c` the server looks for `./server.json`, then `~/.mkp/server.json`, and starts from built-in defaults when neither file exists. An empty `SF_PORT` makes the server auto-detect the first MKP serial port.
+
+Primary routes:
+
+- `GET /health` (`ok`, `status`, `ready`, `db_ready`, `serial`, `alog`, `replay`)
+- `POST /api/v1/auth/token` (responds with `token`, `token_type`, `expires_in`)
+- `GET /api/v1/version`
+- `GET /api/v1/directives/list`
+- `GET /api/v1/directives/records/:id`
+- `DELETE /api/v1/directives/records/:id`
+- `GET /api/v1/directives/replay/status`
+- `POST /api/v1/directives/alog`
+- `POST /api/v1/directives/astop`
+- `POST /api/v1/directives/aplay/:id`
+- `POST /api/v1/directives/acancel`
+
+The current Go server also adds:
+
+- `server.json` config loading with per-key environment overrides (`SF_PORT` / `PORT` / `APP_MODE` / `JWT_*` / `MUTE_JWT_AUTH` / `DB_DRIVER` / `DB_DSN` / `MKP_*_TIMEOUT_MS`)
+- HMAC SHA256 JWT auth on every `/api/v1/directives/*` route, muted only when `MUTE_JWT_AUTH` is set while Gin runs in debug mode
+- gorm record storage on `sqlite3` (default), `mysql`, or `postgres`
+- CORS with `OPTIONS` preflight for `GET`, `POST`, and `DELETE`
+
+`alog` requires the `log_name` field (`400` without it) and owns a single recording session: while a session is running another `alog` is rejected with `409`, and `astop` closes the session and persists the record built from it, answering `persisted` together with `macro_record_id` or `persist_error`. When no session is active `astop` still stops the device and answers `status: "The stop command has been sent."` without persisting. `GET /health` mirrors the session under `alog` (`running`, `started`, `current_id`).
+
+Two `alog` details deviate from the other ports on purpose and are recorded in [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md): an omitted or non-positive `width` / `height` stores the real desktop size instead of the shared `1920x1080` constant, and a whitespace-only `log_name` passes validation instead of being rejected.
+
+### HTTP Client
+
+```powershell
+go run .\cmd\client auth login --username admin --password admin123
+go run .\cmd\client auth token
+go run .\cmd\client list --limits 10
+go run .\cmd\client recording --name demo --width 1920 --height 1080 --stposx 10 --stposy 20
+go run .\cmd\client stop
+go run .\cmd\client replay --id <record_id>
+go run .\cmd\client remove --id <record_id>
+go run .\cmd\client version
+```
+
+`cmd/client` talks to the server over HTTP and never opens the serial port. `--server/-s` (or `MKP_SERVER`, default `http://127.0.0.1:8080`) selects the server, `--mode debug` skips the bearer token entirely, and `--config` (or `MKP_CONFIG_PATH`, else `./client.json`, else `~/.mkp/client.json`) points at the file that caches the token, credentials, and version. A `401` on a managed token triggers one refresh and one retry.
+
 ## Repository Layout
 
 All paths below are relative to `mkp-kit/go/`.

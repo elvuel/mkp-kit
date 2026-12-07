@@ -94,6 +94,34 @@ $env:MKP_PASSWORD = "admin123"
 cargo run --bin mkp-server
 ```
 
+Every setting also accepts the unprefixed spelling (`SF_PORT`, `PORT`, `JWT_SECRET`, `JWT_USER`, `JWT_PASSWORD`, `MUTE_JWT_AUTH`). `MKP_PORT` defaults to `8080`, `MKP_DATABASE_URL` to `sqlite:///mkp.db`, and the record store is a single SQLite file managed by `rusqlite`.
+
+Primary routes:
+
+- `GET /health` (`ok`, `status`, `ready`, `db_ready`, `serial`, `alog`, `replay`)
+- `POST /api/v1/auth/token` (responds with `token`, `token_type`, `expires_in`)
+- `GET /api/v1/version`
+- `GET /api/v1/directives/list`
+- `GET /api/v1/directives/records/{record_id}`
+- `DELETE /api/v1/directives/records/{record_id}`
+- `GET /api/v1/directives/replay/status`
+- `POST /api/v1/directives/alog`
+- `POST /api/v1/directives/astop`
+- `POST /api/v1/directives/aplay/{record_id}`
+- `POST /api/v1/directives/acancel`
+
+The current Rust server also adds:
+
+- HMAC SHA256 JWT auth inside every `/api/v1/directives/*` handler, while `/health`, `/api/v1/auth/token`, and `/api/v1/version` stay open
+- per-key environment overrides for the timing knobs (`MKP_SYNC_DIRECTIVE_TIMEOUT_MS`, `MKP_ASYNC_DIRECTIVE_TIMEOUT_MS`, `MKP_DB_TIMEOUT_MS`, `MKP_REPLAY_COMPLETION_GRACE_MS`, `MKP_REPLAY_MIN_DURATION_MS`)
+- `APP_MODE` / `RUN_MODE` / `GIN_MODE` / `MKP_MODE` as interchangeable mode variables
+
+Route paths keep Axum brace syntax (`{record_id}`) rather than the `:id` spelling used by the other ports, and the server registers no CORS layer: a browser caller needs a proxy in front of it, unlike the Go, Node, C++, .NET, and Java servers.
+
+`alog` owns a single recording session: while a session is running another `alog` is rejected with `409`, and `astop` closes the session and persists the record built from it, answering `persisted` together with `macro_record_id` or `persist_error`. When no session is active `astop` still stops the device and answers `status: "The stop command has been sent."` without persisting. `GET /health` mirrors the session under `alog` (`running`, `started`, `current_id`).
+
+Two `alog` details deviate from the other ports on purpose and are recorded in [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md): `log_name` is never checked for emptiness, and an omitted or non-positive `width` / `height` stores the `1920x1080` constant instead of a real desktop size queried from the host, which only go and python do.
+
 ### CLI
 
 ```powershell
