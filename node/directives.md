@@ -136,4 +136,11 @@ Node registers parsers in `src/parser.ts`.
 - `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` still return plain text on the Node side rather than dedicated structured response models.
 - `astop` in the Node parser currently waits for the `cli>` prompt, which differs from some other language implementations.
 - `examples/context.ts` demonstrates an `AbortSignal` wrapper pattern rather than a direct API mapping of Go `context.Context`.
+- The HTTP `aplay` handler leaves the host cursor where it is when the default serial port is used. It
+  calls the optional `ServerPort.moveHostCursor` hook, so an embedding app can opt into absolute
+  positioning (for example through a native addon) by injecting its own port into
+  `createServerApp({ sfport })`; see `../docs/parity-exceptions.md`.
+- `Controller.moveCursor()` is not host-cursor positioning: it sends a relative `m10` to the device and
+  returns early when both offsets are `0`. The Python / C++ / Rust `move_cursor` helpers mean absolute
+  host positioning, so the names are not interchangeable across ports.
 - When shared directive meaning changes, update `../directives.md` first and then record the Node-specific differences here.

@@ -136,4 +136,9 @@ Node 在 `src/parser.ts` 中注册 parser。
 - `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` 在 Node 侧仍主要返回文本，而不是专门的结构化模型。
 - `astop` 在 Node parser 中按 `cli>` 提示符结束，这一点与部分其它语言实现不同。
 - `examples/context.ts` 展示的是 `AbortSignal` 封装思路，而不是 Go `context.Context` 的 API 直接映射。
+- 使用默认串口时，HTTP `aplay` 不会移动宿主光标。它改为调用可选的 `ServerPort.moveHostCursor` 钩子，
+  因此宿主应用可以把自己的 port 注入 `createServerApp({ sfport })` 来按需接入绝对定位（例如通过原生插件）；
+  详见 `../docs/parity-exceptions.md`。
+- `Controller.moveCursor()` 不是宿主光标定位：它向设备发送相对 `m10`，且两个偏移都为 `0` 时直接返回。
+  Python / C++ / Rust 的 `move_cursor` 表示宿主绝对定位，这些名字跨语言并不等价。
 - 共享 directive 语义变更时，请先更新 `../directives.zh.md`，再记录 Node 特有差异。

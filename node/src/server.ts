@@ -20,7 +20,16 @@ export interface ServerPort {
   cancelReplay(): Promise<unknown> | unknown;
   atime?(path: string, timeoutMs?: number): Promise<LogLength> | LogLength;
   deleteFile?(path: string, timeoutMs?: number): Promise<string> | string;
-  moveCursor?(x: number, y: number): Promise<void> | void;
+  /**
+   * Optional host-cursor reposition (absolute screen coordinates, best-effort).
+   *
+   * Called by `aplay` with the record start point, mirroring the Go / Python /
+   * Rust / C++ ports. Deliberately NOT named `moveCursor`: `Controller.moveCursor`
+   * in this package is a *relative move sent to the device*, the opposite meaning.
+   * The default serial port does not implement this hook, so a stock Node server
+   * leaves the host cursor where it is.
+   */
+  moveHostCursor?(x: number, y: number): Promise<void> | void;
   startReplaying?(logName: string, delay?: number): Promise<void> | void;
 }
 
@@ -1056,8 +1065,9 @@ async function handleAplay(request: Request, state: APIState, recordId: string):
   if (!state.sfport.startReplaying) {
     return jsonResponse({ ok: false, error: "start_replaying is not supported by the configured serial port" }, 500);
   }
-  if (state.sfport.moveCursor) {
-    await state.sfport.moveCursor(Math.max(record.start_point_x, 0), Math.max(record.start_point_y, 0));
+  if (state.sfport.moveHostCursor) {
+    // Best-effort operator convenience; never fails the replay if the host cannot move.
+    await state.sfport.moveHostCursor(Math.max(record.start_point_x, 0), Math.max(record.start_point_y, 0));
   }
   await state.sfport.startReplaying(record.mkp_path, -1);
   const { doneAt, releaseAfter } = state.markReplay(record);

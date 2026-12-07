@@ -14,7 +14,7 @@ class FakeServerPort implements ServerPort {
   stopRecordingCalls = 0;
   cancelReplayCalls = 0;
   deleteFileCalls: string[] = [];
-  moveCursorCalls: Array<{ x: number; y: number }> = [];
+  moveHostCursorCalls: Array<{ x: number; y: number }> = [];
   startReplayingCalls: Array<{ logName: string; delay: number }> = [];
   version: MKPVersion = { uver: "1.0.0", aver: "1.0.1" };
   length: LogLength = { seconds: 1, milsec: 250 };
@@ -64,8 +64,8 @@ class FakeServerPort implements ServerPort {
     return "deleted";
   }
 
-  async moveCursor(x: number, y: number): Promise<void> {
-    this.moveCursorCalls.push({ x, y });
+  async moveHostCursor(x: number, y: number): Promise<void> {
+    this.moveHostCursorCalls.push({ x, y });
   }
 
   async startReplaying(logName: string, delay = -1): Promise<void> {
@@ -412,7 +412,7 @@ test("server aplay starts replay and updates state", async () => {
   assert.equal(response.status, 200);
   const body = (await parseJson(response)) as Record<string, unknown>;
   assert.equal(body.directive, "aplay");
-  assert.deepEqual(fake.moveCursorCalls[0], { x: 0, y: 0 });
+  assert.deepEqual(fake.moveHostCursorCalls[0], { x: 0, y: 0 });
   assert.equal(fake.startReplayingCalls[0]?.logName, "/eMMC/applog/rid-play.log");
   assert.equal(fake.startReplayingCalls[0]?.delay, -1);
   assert.equal(app.state.replayRunning, true);
