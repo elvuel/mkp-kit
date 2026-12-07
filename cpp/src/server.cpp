@@ -128,10 +128,11 @@ std::string random_id() {
   return out.str();
 }
 
-// Recording-host operating-system name, stored on every record. go, python and rust report
-// "windows" / "linux" / "darwin"; node reports "win32" and java lets the caller supply the value (see
-// ../docs/parity-exceptions.md). Deriving it from predefined macros keeps a non-Windows build from
-// labelling its records "win32", which this port used to hardcode.
+// Recording-host operating-system name, stored on every record. The shared contract fixes the
+// closed vocabulary "windows" / "linux" / "darwin", with "unknown" when the host cannot be
+// classified, and every port now derives it from the machine that performed the recording (see the
+// root directives.md). Deriving it from predefined macros keeps a non-Windows build from labelling
+// its records "win32", which this port used to hardcode.
 std::string host_os() {
 #if defined(_WIN32)
   return "windows";

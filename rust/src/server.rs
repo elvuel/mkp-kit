@@ -494,6 +494,20 @@ fn resolve_sqlite_path(database_url: &str) -> String {
 fn screen_size() -> (i32, i32) {
     (1920, 1080)
 }
+
+/// Host operating-system name stored on every macro record. The shared contract fixes the closed
+/// vocabulary `windows` / `linux` / `darwin` with `unknown` when the host cannot be classified,
+/// so `std::env::consts::OS` cannot be stored verbatim: it reports `macos` where the other six
+/// ports report `darwin`.
+fn host_os(platform: &str) -> &'static str {
+    match platform {
+        "windows" => "windows",
+        "linux" => "linux",
+        "macos" => "darwin",
+        _ => "unknown",
+    }
+}
+
 fn now_timestamp() -> i64 {
     Utc::now().timestamp()
 }
@@ -853,7 +867,7 @@ async fn start_alog(
         start_point_y: start_y,
         screen_width: width,
         screen_height: height,
-        os: std::env::consts::OS.to_string(),
+        os: host_os(std::env::consts::OS).to_string(),
     };
     {
         let mut alog = state.alog.lock().expect("alog mutex poisoned");
@@ -1332,5 +1346,15 @@ mod tests {
                 .expect("move_cursor mutex poisoned"),
             vec![(10, 20), (10, 20)]
         );
+    }
+
+    #[test]
+    fn host_os_matches_the_shared_vocabulary() {
+        // The record `os` column is a closed vocabulary shared with the other six ports (see the
+        // root directives.md): a Mac reports `darwin`, not the `macos` std::env::consts::OS gives.
+        assert_eq!(host_os("windows"), "windows");
+        assert_eq!(host_os("linux"), "linux");
+        assert_eq!(host_os("macos"), "darwin");
+        assert_eq!(host_os("freebsd"), "unknown");
     }
 }
