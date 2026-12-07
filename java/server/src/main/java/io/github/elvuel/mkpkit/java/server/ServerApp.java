@@ -20,11 +20,23 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 public final class ServerApp implements AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /**
+     * Screen size stored when a request omits `width` / `height` or sends a non-positive one.
+     *
+     * Go asks the desktop (`robotgo.GetScreenSize`, go/cmd/server/controllers/api.go:353-355);
+     * the JVM would need `java.awt.Toolkit`, which throws in headless mode, so this port stores
+     * the same constant as Rust and C++. See `alog records different screen sizes` in
+     * `docs/parity-exceptions.md`.
+     */
+    private static final int FALLBACK_SCREEN_WIDTH = 1920;
+    private static final int FALLBACK_SCREEN_HEIGHT = 1080;
 
     private final ServerSettings settings;
     private final SFSerialPort sfport;
@@ -32,6 +44,15 @@ public final class ServerApp implements AutoCloseable {
     private final HttpServer server;
 
     private boolean alogRunning;
+
+    /**
+     * True only once the device has accepted the recording directive. `astop` persists a record for
+     * a started session only, so a session whose device handoff failed never produces a row that
+     * claims a recording nobody made. Shared contract of the go / python / rust / node / dotnet /
+     * cpp ports; java had no such gate before.
+     */
+    private boolean alogStarted;
+
     private String currentAlogId = "";
     private String currentAlogName = "";
     private String currentAlogPath = "";
@@ -218,21 +239,76 @@ public final class ServerApp implements AutoCloseable {
         if (logName.isEmpty()) {
             return json(400, Map.of("ok", false, "error", "log_name is required"));
         }
-        currentAlogId = UUID.randomUUID().toString();
+        // Twenty hex characters, the id shape the go (xid) and python / rust / node ports use,
+        // because this id is also the name of the file the device writes.
+        currentAlogId = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         currentAlogName = logName;
-        currentAlogPath = SFSerialPort.composeLogFullpath(logName);
+        // The device-side file is named after the session id, not after `log_name`, which is only
+        // the human label stored with the record. Same rule as go, python, and rust, and what keeps
+        // `atime` at `astop` and a later `aplay` pointed at the file the device actually wrote.
+        currentAlogPath = SFSerialPort.composeLogFullpath(currentAlogId);
         currentWidth = body.path("width").asInt(0);
         currentHeight = body.path("height").asInt(0);
+        // One missing axis replaces both, so a stored record never holds a 0x0 screen.
+        if (currentWidth <= 0 || currentHeight <= 0) {
+            currentWidth = FALLBACK_SCREEN_WIDTH;
+            currentHeight = FALLBACK_SCREEN_HEIGHT;
+        }
         // Negative or omitted start coordinates normalize to 0 before they reach the
         // device command or the record store, matching the other ports. A stored
         // start_point_x / start_point_y is always >= 0.
         currentStartX = Math.max(body.path("stposx").asInt(0), 0);
         currentStartY = Math.max(body.path("stposy").asInt(0), 0);
-        currentOs = body.path("os").asText("unknown");
+        // The `os` column names the machine that recorded the macro, never the caller: go stores
+        // `runtime.GOOS` (go/cmd/server/controllers/api.go:365), so the request body has no say here.
+        currentOs = hostOs();
         alogStartedAt = Instant.now();
         alogRunning = true;
-        sfport.startRecording(buildAlogArgs(currentAlogPath, currentWidth, currentHeight, currentStartX, currentStartY));
+        alogStarted = false;
+        try {
+            sfport.startRecording(buildAlogArgs(currentAlogPath, currentWidth, currentHeight, currentStartX, currentStartY));
+        } catch (Exception exc) {
+            // The device refused the directive. Release the claim, otherwise every later alog answers
+            // 409 forever; the body keeps the 500 shape the other ports use.
+            String message = exc.getMessage();
+            releaseAlogSession();
+            return json(500, Map.of("ok", false, "error", message == null || message.isEmpty() ? exc.toString() : message));
+        }
+        alogStarted = true;
         return json(200, Map.of("ok", true, "directive", "alog", "id", currentAlogId, "log_name", logName, "status", "started"));
+    }
+
+    /**
+     * Drop the claimed session. Used by the failed-handoff rollback in `alog`, so a rejected
+     * directive does not leave the port answering 409 forever.
+     */
+    private void releaseAlogSession() {
+        alogRunning = false;
+        alogStarted = false;
+        currentAlogId = "";
+        currentAlogName = "";
+        currentAlogPath = "";
+        alogStartedAt = null;
+    }
+
+    /**
+     * Operating system of the host running this server, in the vocabulary every port stores in
+     * `macro_records.os`: `windows`, `linux`, or `darwin`; anything else is `unknown`.
+     *
+     * `os.name` is a free-form vendor string ("Windows 11", "Mac OS X"), hence the substring test.
+     */
+    static String hostOs() {
+        String name = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (name.contains("windows")) {
+            return "windows";
+        }
+        if (name.contains("linux")) {
+            return "linux";
+        }
+        if (name.contains("mac") || name.contains("darwin")) {
+            return "darwin";
+        }
+        return "unknown";
     }
 
     private HttpResponse handleAstop() throws Exception {
@@ -247,11 +323,26 @@ public final class ServerApp implements AutoCloseable {
         int width = currentWidth;
         int height = currentHeight;
         String os = currentOs;
+        boolean stoppedStarted = alogStarted;
         alogRunning = false;
+        alogStarted = false;
         currentAlogId = "";
         currentAlogName = "";
         currentAlogPath = "";
         sfport.stopRecording();
+
+        if (!stoppedStarted) {
+            // The device never accepted the recording, so there is nothing to persist. Same body the
+            // other ports return for this case.
+            return json(200, Map.of(
+                "ok", true,
+                "directive", "astop",
+                "id", stoppedId,
+                "status", "stopped",
+                "persisted", false,
+                "persist_error", "alog session was not fully started"
+            ));
+        }
 
         Models.LogLength length;
         try {
