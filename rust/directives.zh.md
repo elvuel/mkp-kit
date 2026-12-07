@@ -125,7 +125,7 @@ Rust 的 parser 注册位于 `src/parser.rs`。
 - Rust helper 命名有少量更 Rust-idiomatic 的映射，例如 `ainsp -> ainspect()`。
 - `aget` / `aput` 映射为 `aupload_to_mkp()` / `adownload_from_mkp()`。
 - `Controller::mouse_move()` / `mouse_move_offsets()` 当前采用轻量分段回放，不是 `mkp-go` 那套完整轨迹模拟器。
-- HTTP `aplay` 会先把宿主光标移动到记录起点，但只经由 `move_cursor()`：Windows 下绑定 `user32` 的
-  `SetCursorPos`，其他平台是空实现。移动失败不会导致回放失败。Go 与 Python 在 `alog` 开始时执行的
-  那次定位仍然缺失；详见 `../docs/parity-exceptions.md`。
+- HTTP `alog` 与 `aplay` 都会先经由 `move_cursor()` 把宿主光标移动到录制起点：Windows 下绑定 `user32` 的
+  `SetCursorPos`，其他平台是空实现。该绑定不会返回错误，因此移动光标不会让操作本身失败；同一坐标本来也会
+  随 `alog` 下发给设备，两种情况下录制到的宏数据完全一致。详见 `../docs/parity-exceptions.md`。
 - 共享 directive 语义改动，应优先更新 `../directives.zh.md`，再回到 `rust/` 记录 Rust 特有差异。

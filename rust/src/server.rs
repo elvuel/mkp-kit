@@ -872,16 +872,21 @@ async fn start_alog(
     let timeout = Duration::from_millis(
         state.settings.sync_directive_timeout_ms + SERIAL_SYNC_TIMEOUT_GRACE_MS,
     );
-    let result = state.ops.alog(
-        &alog_id,
-        LogOption {
-            width,
-            height,
-            stposx: start_x,
-            stposy: start_y,
-        },
-        timeout,
-    );
+    // Best-effort host-cursor reposition, mirroring go and python. The same coordinate already
+    // travels to the device inside `alog --stposx` / `--stposy`, so a host without a cursor binding
+    // still records the same macro. A failure releases the session through the shared error path.
+    let result = state.ops.move_cursor(start_x, start_y).and_then(|()| {
+        state.ops.alog(
+            &alog_id,
+            LogOption {
+                width,
+                height,
+                stposx: start_x,
+                stposy: start_y,
+            },
+            timeout,
+        )
+    });
     if let Err(error) = result {
         let mut alog = state.alog.lock().expect("alog mutex poisoned");
         if alog.current_id == alog_id {
@@ -1318,13 +1323,14 @@ mod tests {
                 .len(),
             1
         );
-        // `aplay` asks the host to reposition the cursor at the record start point.
+        // Both the recording start and the replay start ask the host to reposition the cursor, each
+        // time at the same normalized (10, 20) coordinate.
         assert_eq!(
             *mock
                 .move_cursor_calls
                 .lock()
                 .expect("move_cursor mutex poisoned"),
-            vec![(10, 20)]
+            vec![(10, 20), (10, 20)]
         );
     }
 }
