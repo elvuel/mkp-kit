@@ -128,6 +128,37 @@ test("server health returns go-like shape", async () => {
   assert.equal((body.replay as Record<string, unknown>).active, true);
 });
 
+test("server health names the serial keys like the other six ports", async () => {
+  const fake = new FakeServerPort();
+  const app = createTestApp({ sfport: fake });
+
+  const body = (await parseJson(await app.handle(new Request("http://localhost/health")))) as Record<string, unknown>;
+  const serial = body.serial as Record<string, unknown>;
+
+  // snake_case is the wire contract; the SerialPortStatus TypeScript interface stays camelCase.
+  assert.deepEqual(Object.keys(serial).sort(), [
+    "name",
+    "port_open",
+    "sync_output_timeout_ms",
+    "transport_configured"
+  ]);
+  assert.equal(serial.name, "COM_TEST");
+  assert.equal(serial.port_open, true);
+  assert.equal(serial.sync_output_timeout_ms, 10000);
+  assert.equal(serial.transport_configured, true);
+  assert.equal("portOpen" in serial, false);
+});
+
+test("server health cannot report ready without a usable record store", async () => {
+  const fake = new FakeServerPort();
+  const app = createTestApp({ sfport: fake, settings: { dbDriver: "unsupported-driver" } });
+
+  const body = (await parseJson(await app.handle(new Request("http://localhost/health")))) as Record<string, unknown>;
+  assert.equal(body.db_ready, false);
+  assert.equal(body.ready, false);
+  assert.equal(body.status, "degraded");
+});
+
 test("server auth token + replay status works", async () => {
   const fake = new FakeServerPort();
   const app = createTestApp({ sfport: fake });

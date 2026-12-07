@@ -953,13 +953,25 @@ function createDefaultPort(settings: ServerSettings): ServerPort {
 
 async function handleHealth(state: APIState): Promise<Response> {
   const serial = state.sfport.snapshotStatus();
-  const ready = serial.portOpen && serial.transportConfigured;
+  const dbReady = state.isDBReady();
+  // Two wire-level rules, both frozen by the other six ports (see docs/parity-exceptions.md):
+  //   1. serial keys are snake_case on the wire. The SerialPortStatus TypeScript interface stays
+  //      camelCase because it is the in-process surface embedders implement; dotnet and java made
+  //      the same split with [JsonPropertyName] / @JsonProperty on their own models.
+  //   2. ready folds every readiness signal this port can observe, db_ready included, so a server
+  //      that answers db_ready:false can never also claim ready:true.
+  const ready = serial.portOpen && serial.transportConfigured && dbReady;
   return jsonResponse({
     ok: true,
     status: ready ? "up" : "degraded",
     ready,
-    db_ready: state.isDBReady(),
-    serial,
+    db_ready: dbReady,
+    serial: {
+      name: serial.name,
+      port_open: serial.portOpen,
+      sync_output_timeout_ms: serial.syncOutputTimeoutMs,
+      transport_configured: serial.transportConfigured
+    },
     alog: state.snapshotAlogState(),
     replay: state.snapshotReplayState()
   });
