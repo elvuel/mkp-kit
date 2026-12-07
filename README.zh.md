@@ -18,6 +18,11 @@
 
 `mkp-kit` 是 MKP 设备 SDK 的 monorepo，统一维护 Go、Python、Rust、Node.js、C++、.NET、Java 七个语言实现。
 
+<p align="center">
+  <img src="./docs/assets/mkp-device-connectivity.jpg" width="48%" alt="MKP 设备接口侧：APP / RST 按键与 USB HOST、LAN、POWER 接口" title="接口侧：USB HOST / LAN / POWER" />
+  <img src="./docs/assets/mkp-device-mouse-keyboard.jpg" width="48%" alt="MKP 设备模拟侧：Mouse Area 与 Keyboard Area 键鼠映射区" title="模拟侧：Mouse Area / Keyboard Area" />
+</p>
+
 ## MKP 是什么？
 
 **MKP** 指一套通过串口控制的 **鼠标 / 键盘录制、回放与文件管理设备及其 CLI 指令协议**。
@@ -65,7 +70,7 @@
 - `cpp/`：C++ 版 SDK / helper / controller / server / converter / file server / 语言补充文档
 - `dotnet/`：.NET 版 SDK / CLI / client / server / converter / file server / examples 与语言补充文档
 - `java/`：Java 版 SDK / parser / serial transport / helper / controller / examples 与语言补充文档
-- `docs/`：仓库级治理、研究、维护说明等补充文档
+- `docs/`：仓库级治理、研究、维护说明等补充文档，以及根 README 使用的共享图片资源（`docs/assets/`）
 
 ## 文档维护策略
 

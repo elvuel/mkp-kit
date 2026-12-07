@@ -18,6 +18,11 @@
 
 `mkp-kit` is the monorepo for the MKP device SDK, maintained across Go, Python, Rust, Node.js, C++, .NET, and Java.
 
+<p align="center">
+  <img src="./docs/assets/mkp-device-connectivity.jpg" width="48%" alt="MKP device host-facing side: APP / RST buttons and the USB HOST, LAN and POWER ports" title="Host-facing side: USB HOST / LAN / POWER" />
+  <img src="./docs/assets/mkp-device-mouse-keyboard.jpg" width="48%" alt="MKP device emulation side: the Mouse Area and Keyboard Area pads" title="Emulation side: Mouse Area / Keyboard Area" />
+</p>
+
 ## What is MKP?
 
 **MKP** is a serial-controlled **mouse / keyboard recording, replay, and file-management device protocol**.
@@ -65,7 +70,7 @@ For shared directive semantics, use [`directives.md`](./directives.md).
 - `cpp/`: C++ SDK, helpers, controller, server, converter, file server, examples, and language-specific supplement docs
 - `dotnet/`: .NET SDK, CLI, client, server, converter, file server, examples, and language-specific supplement docs
 - `java/`: Java SDK, parser, serial transport, helpers, controller, examples, and language-specific supplement docs
-- `docs/`: repo-level governance, research, and maintenance notes
+- `docs/`: repo-level governance, research, and maintenance notes, plus the shared images used by the root READMEs (`docs/assets/`)
 
 ## Documentation Strategy
 
