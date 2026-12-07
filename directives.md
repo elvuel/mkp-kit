@@ -1,202 +1,202 @@
-# MKP 共享指令说明
+# MKP Shared Command Reference
 
-[English](./directives.en.md) | 中文 | [共享总览](./README.md)
+[中文](./directives.zh.md) | English | [Shared Overview](./README.md)
 
 ---
 
-## 目录
+## Table of Contents
 
-- [文档定位](#文档定位)
-- [共享约定](#共享约定)
-- [共享指令总览](#共享指令总览)
-- [同步与异步规则](#同步与异步规则)
-- [录制与回放指令](#录制与回放指令)
-- [设备网络与文件系统指令](#设备网络与文件系统指令)
-- [鼠标指令m10](#鼠标指令m10)
-- [键盘指令kpad](#键盘指令kpad)
-- [语言补充文档](#语言补充文档)
+- [Document Scope](#document-scope)
+- [Shared Conventions](#shared-conventions)
+- [Shared Directive Overview](#shared-directive-overview)
+- [Synchronous and Asynchronous Rules](#synchronous-and-asynchronous-rules)
+- [Recording and Replay Commands](#recording-and-replay-commands)
+- [Device Network and Filesystem Commands](#device-network-and-filesystem-commands)
+- [Mouse Command m10](#mouse-command-m10)
+- [Keyboard Command kpad](#keyboard-command-kpad)
+- [Language Supplement Docs](#language-supplement-docs)
 
-## 文档定位
+## Document Scope
 
-本文档维护 **跨 Go / Python / Rust / Node.js / C++ / .NET 共享的 MKP directive 语义**。
+This document maintains the **shared MKP directive semantics across Go, Python, Rust, Node.js, C++, .NET, and Java**.
 
-它描述的是：
+It describes:
 
-- directive 的用途
-- 典型参数含义
-- 同步 / 异步的契约层规则
-- 设备侧输出的共享预期
-- `m10` / `kpad` 的协议层语义
+- what each directive is for
+- the meaning of common inputs
+- contract-level synchronous / asynchronous behavior
+- shared expectations for device output
+- protocol-level meaning of `m10` and `kpad`
 
-它**不负责**描述语言特有的：
+It does **not** own language-specific details such as:
 
-- import / package / crate 名称
-- helper / controller 的具体函数名
-- parser 注册实现细节
-- HTTP / CLI 的语言端路由或命令包装
-- 某一语言端的已知限制
+- import / package / crate names
+- exact helper / controller function names
+- parser registration implementation details
+- language-specific HTTP / CLI wrappers
+- known limitations in a single port
 
-这些内容请看各语言补充文档。
+Those belong in the language supplement docs.
 
-## 共享约定
+## Shared Conventions
 
-- 除特别说明外，所有 MKP CLI directive 发送时都以设备协议要求的换行结尾。
-- 同一条 directive 在七个语言端应尽量保持一致的默认行为、成功语义和失败语义。
-- 如果某语言存在未对齐行为，应在该语言补充文档中显式标注，而不是隐式漂移。
-- 语言命名可以保持 idiomatic，但应能清楚映射回原始 directive。
+- Unless stated otherwise, MKP CLI directives are written with the device-required line ending.
+- The same directive should keep aligned default behavior, success meaning, and failure meaning across all seven ports as much as practical.
+- If one language cannot fully match the others yet, the gap should be documented explicitly in that language supplement instead of silently drifting.
+- Language naming can remain idiomatic, but the mapping back to the raw directive should stay easy to find.
 
-## 共享指令总览
+## Shared Directive Overview
 
-| 指令 | 类别 | 共享语义 | 典型输出 |
+| Directive | Category | Shared meaning | Typical output |
 |---|---|---|---|
-| `alog` | 录制 | 开始设备端录制 | 文本成功信息 |
-| `aplay` | 回放 | 开始回放指定记录 | 通常异步启动 |
-| `astop` | 录制 | 停止当前录制 | 文本停止信息 |
-| `acancel` | 回放 | 取消当前回放任务 | 文本或 JSON 状态 |
-| `sn` | 设备信息 | 查询设备序列号 | JSON |
-| `alive` | 设备信息 | 查询在线状态 / 心跳 | JSON |
-| `aversion` | 设备信息 | 查询版本信息 | JSON |
-| `atime` | 日志信息 | 查询日志时长 | JSON |
-| `ainsp` | 日志信息 | 查询日志基础信息 | JSON |
-| `list_dir` | 文件系统 | 列目录 | JSON |
-| `clean_dir` | 文件系统 | 清理目录 | 文本 |
-| `delete_file` | 文件系统 | 删除文件 | 文本 |
-| `aget` | 文件传输 | 从 file server 拉取文件到 MKP | 文本 |
-| `aput` | 文件传输 | 从 MKP 上传文件到 file server | 文本 |
-| `adumj` | 转换 | 设备日志转动作 JSON | JSON |
-| `ajson2log` | 转换 | JSON 动作转回 MKP log | 文本 |
-| `join` | 网络 | 连接 Wi‑Fi | 文本 |
-| `wifi_auto` | 网络 | 查询或设置 Wi‑Fi 自动连接 | 文本 |
-| `ahttpbase` | 网络 | 查询或设置文件服务基地址 | JSON 或文本 |
-| `m10` | 鼠标 | 发送一条相对鼠标动作 | 通常无结构化输出 |
-| `kpad` | 键盘 | 发送一条键盘动作 | 通常无结构化输出 |
+| `alog` | recording | Start device-side recording | text success output |
+| `aplay` | replay | Start replaying a recorded log | usually async start |
+| `astop` | recording | Stop the current recording | text stop output |
+| `acancel` | replay | Cancel the current replay task | text or JSON status |
+| `sn` | device info | Query the device serial number | JSON |
+| `alive` | device info | Query liveness / heartbeat | JSON |
+| `aversion` | device info | Query version information | JSON |
+| `atime` | log info | Query log duration | JSON |
+| `ainsp` | log info | Query basic log information | JSON |
+| `list_dir` | filesystem | List a directory | JSON |
+| `clean_dir` | filesystem | Clean a directory | text |
+| `delete_file` | filesystem | Delete a file | text |
+| `aget` | transfer | Pull a file from the file server into MKP | text |
+| `aput` | transfer | Upload a file from MKP to the file server | text |
+| `adumj` | conversion | Convert a device log into action JSON | JSON |
+| `ajson2log` | conversion | Convert action JSON back into MKP log format | text |
+| `join` | network | Connect to Wi‑Fi | text |
+| `wifi_auto` | network | Query or set Wi‑Fi auto-connect | text |
+| `ahttpbase` | network | Query or set the file-service base URL | JSON or text |
+| `m10` | mouse | Send one relative mouse action | usually no structured output |
+| `kpad` | keyboard | Send one keyboard action packet | usually no structured output |
 
-## 同步与异步规则
+## Synchronous and Asynchronous Rules
 
-共享规则如下：
+Shared rules:
 
-- `m10` 与 `kpad` 默认通常按“无需结构化输出”的控制指令使用。
-- 需要解析返回内容的 directive，应先满足语言端各自的同步读循环前提。
-- 同一条 directive 的 parser 是否能正确工作，既依赖设备输出，也依赖语言端 parser 注册是否覆盖对应 EOF / prompt 模式。
-- 若设备回包混合了 echo、提示符、文本和 JSON，语言端通常需要先裁剪外层噪声，再提取 JSON 主体。
+- `m10` and `kpad` are typically used as control directives that do not rely on structured output.
+- Directives whose responses need to be parsed must first satisfy the language-specific read-loop / sync-output setup requirements.
+- Parser correctness depends both on device output and on whether the language port registers the correct EOF / prompt behavior for that directive.
+- When device output mixes echo, prompts, plain text, and JSON, language ports usually need to trim outer noise before extracting the JSON body.
 
-换句话说，**共享契约在“这条 directive 应该返回什么”**，而语言补充文档负责说明 **“该语言如何把它可靠读出来”**。
+In other words, the shared contract owns **what the directive is supposed to mean and return**, while the language supplement explains **how that port reads it reliably**.
 
-## 录制与回放指令
+## Recording and Replay Commands
 
 ### `alog`
 
-- 作用：开始设备端录制。
-- 常见输入：日志名称，可附带宽高、起点坐标等录制参数。
-- 共享预期：成功后设备进入录制状态。
+- Purpose: start device-side recording.
+- Common input: log name, optionally with recording parameters such as dimensions or start position.
+- Shared expectation: on success, the device enters a recording state.
 
 ### `aplay`
 
-- 作用：开始回放指定日志。
-- 常见输入：记录名，可附加延迟或其它回放参数。
-- 共享预期：多数语言端把它视为“启动型操作”，常配合轮询或后续 `acancel` / 状态查询使用。
+- Purpose: replay a recorded log.
+- Common input: record name, optionally with delay or replay options.
+- Shared expectation: many ports treat it as a “start operation” and pair it with status polling or later `acancel` handling.
 
 ### `astop`
 
-- 作用：停止当前录制。
-- 共享预期：若设备当前在录制，应返回停止成功信息。
+- Purpose: stop the current recording.
+- Shared expectation: if the device is recording, the directive should return a stop-success indication.
 
 ### `acancel`
 
-- 作用：取消当前回放任务。
-- 共享预期：返回当前取消状态；不同固件文本细节可能略有差异。
+- Purpose: cancel the current replay task.
+- Shared expectation: return cancellation state; exact text details may vary slightly by firmware version.
 
-## 设备网络与文件系统指令
+## Device Network and Filesystem Commands
 
-### 设备信息
+### Device information
 
-- `sn`：设备序列号
-- `alive`：在线状态 / 心跳
-- `aversion`：版本信息
-- `atime`：日志时长
-- `ainsp`：日志基础信息
+- `sn`: device serial number
+- `alive`: liveness / heartbeat
+- `aversion`: version information
+- `atime`: log duration
+- `ainsp`: basic log inspection
 
-这些 directive 的共享特点是：**通常存在可结构化解析的 JSON 主体**。
+These directives commonly share one trait: **they usually expose a JSON body that can be structured by the language port**.
 
-### 文件系统
+### Filesystem
 
-- `list_dir`：列目录内容
-- `clean_dir`：清理目录
-- `delete_file`：删除文件
+- `list_dir`: list directory contents
+- `clean_dir`: clean a directory
+- `delete_file`: delete a file
 
-这些 directive 的共享特点是：
+Common behavior:
 
-- `list_dir` 通常返回 JSON 目录结构
-- `clean_dir` / `delete_file` 更常见的是文本成功 / 失败语义
-- 多数语言端会额外限制危险路径，例如限制在 `/eMMC/applog` 下工作
+- `list_dir` usually returns a JSON directory structure
+- `clean_dir` / `delete_file` more often use plain-text success or failure output
+- many ports add safety restrictions such as limiting destructive actions to `/eMMC/applog`
 
-### 文件传输与转换
+### Transfer and conversion
 
-- `aget`：从 file server 拉取文件到 MKP
-- `aput`：从 MKP 上传文件到 file server
-- `adumj`：设备 log -> JSON
-- `ajson2log`：JSON -> 设备 log
+- `aget`: file server -> MKP
+- `aput`: MKP -> file server
+- `adumj`: device log -> JSON
+- `ajson2log`: JSON -> device log
 
-这些 directive 往往和本地工具链、file server、路径约定一起使用；共享语义保持一致，但本地命令包装由语言端负责。
+These directives are often used together with local tools, a file server, and path conventions. The shared semantics stay aligned, while local wrappers remain language-specific.
 
-### 网络配置
+### Network configuration
 
-- `join`：连接 Wi‑Fi
-- `wifi_auto`：查询或设置 Wi‑Fi 自动连接
-- `ahttpbase`：查询或设置文件服务基地址
+- `join`: connect to Wi‑Fi
+- `wifi_auto`: query or set Wi‑Fi auto-connect
+- `ahttpbase`: query or set the file-service base URL
 
-共享重点：
+Shared emphasis:
 
-- `join` 常返回文本状态
-- `wifi_auto` 可能既承担查询也承担设置
-- `ahttpbase` 既可查询当前值，也可更新当前值
+- `join` usually returns textual status
+- `wifi_auto` may support both read and write modes
+- `ahttpbase` may either query the current value or update it
 
-## 鼠标指令：`m10`
+## Mouse Command `m10`
 
-协议层上，`m10` 代表一条鼠标动作，通常包含：
+At the protocol level, `m10` represents one mouse action, typically including:
 
-- 鼠标按键状态
-- 相对 X / Y 位移
-- 滚轮值
-- 是否释放全部按键
-- 同步 / 异步发送偏好（由语言端 option 封装）
+- button state
+- relative X / Y movement
+- wheel delta
+- release-all intent
+- synchronous / asynchronous send preference as wrapped by the language port
 
-共享理解：
+Shared interpretation:
 
-- 它是 **设备控制型 directive**，而不是面向结构化返回的查询型 directive。
-- 更高层的拖动、分段移动、拟人轨迹，通常由各语言的 helper / controller 在 `m10` 之上组合实现。
+- it is a **device control directive**, not primarily a structured-response query
+- higher-level dragging, segmented movement, and human-like trajectories are usually built on top of `m10` by helpers or controllers in each language
 
-## 键盘指令：`kpad`
+## Keyboard Command `kpad`
 
-协议层上，`kpad` 代表一条键盘动作，通常包含：
+At the protocol level, `kpad` represents one keyboard action packet, typically including:
 
-- 修饰键状态
-- 普通按键槽位
-- 是否释放
-- 可选延迟
-- 同步 / 异步发送偏好（由语言端 option 封装）
+- modifier-key state
+- normal key slots
+- release intent
+- optional delay
+- synchronous / asynchronous send preference as wrapped by the language port
 
-共享理解：
+Shared interpretation:
 
-- `kpad` 负责表达底层键盘包，而不是高层文本输入语义。
-- “输出 `Hello MKP!`” 之类的大小写逻辑，通常由各语言 helper 负责拆成多次 `kpad` / `key_tap` 调用。
+- `kpad` expresses low-level keyboard packets, not high-level text-entry semantics
+- behavior such as typing `Hello MKP!` is usually decomposed by language helpers into multiple `kpad` or `key_tap` calls
 
-## 语言补充文档
+## Language Supplement Docs
 
-- Go：`go/directives.md`
-- Python：`python/directives.md`
-- Rust：`rust/directives.md`
-- Node.js：`node/directives.md`
-- C++：`cpp/directives.md`
-- .NET：`dotnet/directives.md`
-- Java：`java/directives.md`
+- Go: `go/directives.md`
+- Python: `python/directives.md`
+- Rust: `rust/directives.md`
+- Node.js: `node/directives.md`
+- C++: `cpp/directives.md`
+- .NET: `dotnet/directives.md`
+- Java: `java/directives.md`
 
-这些子文档应只保留语言实现差异，例如：
+Those documents should keep only implementation-specific details such as:
 
-- 同步初始化步骤
-- example 路径与运行命令
-- helper / controller / CLI / HTTP 对照
-- parser 注册表
-- 返回模型名称
-- 已知差异与限制
+- synchronous initialization steps
+- example paths and run commands
+- helper / controller / CLI / HTTP mappings
+- parser registries
+- response-model names
+- known differences and limitations
 

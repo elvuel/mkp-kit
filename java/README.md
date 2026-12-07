@@ -1,33 +1,33 @@
 # MKP Java
 
-[English](./README.en.md) | 中文 | [共享总览](../README.md) | [共享指令说明](../directives.md) | [Java 指令补充](./directives.md)
+English | [中文](./README.zh.md) | [Shared Overview](../README.md) | [Shared Command Reference](../directives.md) | [Java Directive Supplement](./directives.md)
 
 ---
 
-本文档只维护 `mkp-kit/java/` 的 **Java 语言特有用法与差异**。
+This document only keeps the **Java-specific usage and differences** for `mkp-kit/java/`.
 
-跨语言共享内容统一维护在仓库根目录：
+Cross-language shared content lives in the monorepo root:
 
-- 共享总览：`../README.md`
-- 共享指令说明：`../directives.md`
+- Shared overview: `../README.md`
+- Shared command reference: `../directives.md`
 
-## 安装
+## Installation
 
-在 `mkp-kit` monorepo 中，Java 实现位于 `java/` 子目录。
+Inside the `mkp-kit` monorepo, the Java implementation lives under `java/`.
 
 ```powershell
 cd D:\projects\mkp-kit\java
 .\gradlew.bat build
 ```
 
-当前构建与运行前提：
+Current build and runtime expectations:
 
 - JDK `21`
-- Gradle wrapper：`gradlew` / `gradlew.bat`
-- 核心串口依赖：`jSerialComm`
-- JSON 依赖：`jackson-databind`
+- Gradle wrapper: `gradlew` / `gradlew.bat`
+- core serial dependency: `jSerialComm`
+- JSON dependency: `jackson-databind`
 
-当前模块：
+Current modules:
 
 - `core`
 - `examples`
@@ -65,37 +65,37 @@ public final class QuickStart {
 }
 ```
 
-同步解析前提：
+Synchronous parsing expectations:
 
-- 已 `open()` 串口
-- 结构化输出通过 `sendParsed()` / `sfport.<directive>()` 内部完成
-- Java 版不需要像 Go / Python 那样显式启动单独读循环
+- the serial port is already `open()`
+- structured output is completed inside `sendParsed()` / `sfport.<directive>()`
+- unlike Go / Python, the Java implementation does not require an explicit external read loop
 
 ## Examples
 
-以下路径与命令均相对于 `mkp-kit/java/`。
+All paths and commands below are relative to `mkp-kit/java/`.
 
-| 示例 | 源码路径 | 运行命令 | 示例行为 |
+| Example | Source path | Run command | Behavior |
 |---|---|---|---|
-| `m10` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/M10Example.java` | `.\gradlew.bat :examples:runM10` | 演示鼠标左平移 `400`，然后再向上移动 `400` |
-| `kpad` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/KpadExample.java` | `.\gradlew.bat :examples:runKpad` | 输出 `Hello MKP!`，区分大小写 |
-| `m10_device` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/M10DeviceExample.java` | `$env:MKP_SERIAL_PORT="COM5"; .\gradlew.bat :examples:runM10Device` | 连接真实设备执行 `m10` |
-| `kpad_device` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/KpadDeviceExample.java` | `$env:MKP_SERIAL_PORT="COM5"; .\gradlew.bat :examples:runKpadDevice` | 连接真实设备执行 `kpad` |
+| `m10` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/M10Example.java` | `.\gradlew.bat :examples:runM10` | Demonstrates moving left `400` and then up `400` |
+| `kpad` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/KpadExample.java` | `.\gradlew.bat :examples:runKpad` | Prints `Hello MKP!` with case preserved |
+| `m10_device` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/M10DeviceExample.java` | `$env:MKP_SERIAL_PORT="COM5"; .\gradlew.bat :examples:runM10Device` | Runs `m10` against a real device |
+| `kpad_device` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/KpadDeviceExample.java` | `$env:MKP_SERIAL_PORT="COM5"; .\gradlew.bat :examples:runKpadDevice` | Runs `kpad` against a real device |
 
-常见 directive 示例：
+Common directive examples:
 
-| 指令示例 | 源码路径 | 运行命令 | 用途 |
+| Directive examples | Source path | Run command | Purpose |
 |---|---|---|---|
-| `sn` / `aversion` / `alive` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runSn` | 查询设备序列号、版本与在线状态 |
-| `list_dir` / `clean_dir` / `delete_file` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runListDir --args="/eMMC/applog"` | 浏览目录、清理目录、删除文件 |
-| `join` / `wifi_auto` / `ahttpbase` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runJoin --args="<ssid> <password>"` | 配置 Wi‑Fi、自动联网与 HTTP 基地址 |
-| `ainsp` / `atime` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runAtime --args="/eMMC/applog/spike.log"` | 查看日志信息与时长；其中 `atime` 输出 `seconds` / `milsec`，`ainsp` 输出 `seconds` / `milsec` / `width` / `heigh` / `stpos` |
-| `adumj` / `aget` / `aput` / `ajson2log` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runAjson2log --args="demo.json /eMMC/applog/demo.log"` | 上传、下载与 JSON/日志互转 |
-| `alog` / `astop` / `acancel` / `aplay` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runAlog --args="subdir1/test"` | 开始录制、停止录制、取消回放与启动回放 |
+| `sn` / `aversion` / `alive` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runSn` | Query device serial number, version, and liveness |
+| `list_dir` / `clean_dir` / `delete_file` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runListDir --args="/eMMC/applog"` | Browse directories, clean directories, and delete files |
+| `join` / `wifi_auto` / `ahttpbase` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runJoin --args="<ssid> <password>"` | Configure Wi‑Fi, auto-connect, and the HTTP base address |
+| `ainsp` / `atime` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runAtime --args="/eMMC/applog/spike.log"` | Read log metadata and duration; `atime` returns `seconds` / `milsec`, and `ainsp` returns `seconds` / `milsec` / `width` / `heigh` / `stpos` |
+| `adumj` / `aget` / `aput` / `ajson2log` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runAjson2log --args="demo.json /eMMC/applog/demo.log"` | Upload, download, and convert between JSON and MKP logs |
+| `alog` / `astop` / `acancel` / `aplay` | `examples/src/main/java/io/github/elvuel/mkpkit/java/examples/directives/*Example.java` | `.\gradlew.bat :examples:runAlog --args="subdir1/test"` | Start recording, stop recording, cancel replay, and launch replay |
 
-更多示例见：`java/examples/README.md`
+See `java/examples/README.md` for more examples.
 
-## Java 特有表面
+## Java-Specific Surface Area
 
 ### CLI
 
@@ -107,7 +107,7 @@ public final class QuickStart {
 .\gradlew.bat :cli:run --args="raw sn"
 ```
 
-CLI 可执行名：`mkpkit-java`
+CLI executable name: `mkpkit-java`
 
 ### HTTP Client
 
@@ -121,7 +121,7 @@ CLI 可执行名：`mkpkit-java`
 .\gradlew.bat :client:run --args="version"
 ```
 
-Client 可执行名：`mkpkit-java-client`
+Client executable name: `mkpkit-java-client`
 
 ### HTTP Server
 
@@ -133,7 +133,7 @@ $env:MKP_PASSWORD = "admin123"
 .\gradlew.bat :server:run --args="--config .\server.json"
 ```
 
-主要路由：
+Primary routes:
 
 - `GET /health`
 - `POST /api/v1/auth/token`
@@ -147,12 +147,12 @@ $env:MKP_PASSWORD = "admin123"
 - `POST /api/v1/directives/aplay/:id`
 - `POST /api/v1/directives/acancel`
 
-当前 Java server 还支持：
+The current Java server also supports:
 
-- 基于 HMAC SHA256 的 JWT token
-- 基于 `server.json` / `MKP_CONFIG_PATH` 的配置文件加载
-- CORS 与 `OPTIONS` 预检
-- 本地 records 持久化文件
+- HMAC SHA256 JWT auth tokens
+- `server.json` / `MKP_CONFIG_PATH` config loading
+- CORS plus `OPTIONS` preflight handling
+- local record-store persistence files
 
 ### File Server / Converter
 
@@ -163,31 +163,31 @@ $env:MKP_PASSWORD = "admin123"
 .\gradlew.bat :converter:run --args="-f .\demo.json -o .\artifact\out"
 ```
 
-更多 converter 说明见：`java/converter/README.md`
+See `java/converter/README.md` for more converter details.
 
-## 仓库结构
+## Repository Layout
 
-以下路径均相对于 `mkp-kit/java/`。
+All paths below are relative to `mkp-kit/java/`.
 
-| 路径 | 说明 |
+| Path | Description |
 |---|---|
-| `build.gradle.kts` | 根构建配置与 Maven 发布坐标映射 |
-| `settings.gradle.kts` | Gradle 子模块声明 |
-| `core/` | 串口 SDK、parser、models、controller、helper |
-| `examples/` | `m10` / `kpad` / directives 示例 |
-| `cli/` | `mkpkit-java` 串口 CLI |
+| `build.gradle.kts` | root build configuration plus Maven-publication mapping |
+| `settings.gradle.kts` | Gradle subproject declarations |
+| `core/` | serial SDK, parser, models, controller, and helpers |
+| `examples/` | `m10` / `kpad` / directive examples |
+| `cli/` | `mkpkit-java` serial CLI |
 | `client/` | `mkpkit-java-client` HTTP client CLI |
 | `server/` | `mkpkit-java-server` HTTP server |
 | `file-server/` | `mkpkit-java-file-server` |
-| `converter/` | `mkpkit-java-converter` 与双向 log/json 转换 |
-| `README.md` | Java 语言说明 |
-| `directives.md` | Java 版 directive 补充说明 |
+| `converter/` | `mkpkit-java-converter` and bidirectional log/json conversion |
+| `README.md` | Java language overview |
+| `directives.md` | Java directive supplement |
 
-## Java 特有注意事项
+## Java-Specific Notes
 
-- Java 当前默认要求显式串口名；示例通常通过 `MKP_SERIAL_PORT` 或代码中的 `COM3` 默认值决定端口，不像部分语言版本那样自动探测。
-- `aversion` 当前按 Go 语义输出 `uver` / `aver`；parser 仍兼容旧固件可能返回的 `app` / `boot` 字段。
-- `ainsp` 当前按 Go 语义输出 `seconds` / `milsec` / `width` / `heigh` / `stpos`，不再以 `name` / `path` / `size` 作为主返回结构。
-- `examples/directives/*` 默认连接真实设备；当前没有 Node 那样的 `--fixture` 离线桩响应模式。
-- `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` 仍以文本返回为主，尚未补成更细的专门结构化响应模型。
-- 共享 directive 含义变更时，请优先更新仓库根目录文档，再回到 `java/` 补 Java 特有差异。
+- Java currently expects an explicit serial port name; examples usually resolve the port from `MKP_SERIAL_PORT` or a code-level `COM3` default rather than auto-detecting hardware the way some other language ports do.
+- `aversion` now follows the Go-aligned `uver` / `aver` shape; the parser still accepts older firmware payloads that expose `app` / `boot`.
+- `ainsp` now follows the Go-aligned `seconds` / `milsec` / `width` / `heigh` / `stpos` shape rather than treating `name` / `path` / `size` as its primary response structure.
+- `examples/directives/*` default to a real device; there is currently no Node-style `--fixture` canned-response mode.
+- `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` still return plain text rather than more specialized structured response models.
+- When shared directive meaning changes, update the monorepo root docs first and then record the Java-specific differences under `java/`.

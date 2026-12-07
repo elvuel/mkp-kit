@@ -1,7 +1,11 @@
 # Kpad Example
 
-真实设备示例：输出 Hello MKP!，保留大小写。
+[Examples Index](../README.md) | [中文](./README.zh.md)
 
-`powershell
+---
+
+Real-device example: prints `Hello MKP!` with mixed letter casing.
+
+```powershell
 dotnet run --project .\examples\Kpad -- --port COM5
-`
+```

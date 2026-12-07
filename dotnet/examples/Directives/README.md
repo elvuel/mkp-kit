@@ -1,14 +1,15 @@
 # MKP .NET Directive Examples
 
-[Examples 索引](../README.md) | [.NET README](../../README.md) | [.NET 指令补充](../../directives.md)
+[Examples Index](../README.md) | [中文](./README.zh.md) | [.NET README](../../README.md) | [.NET Directive Notes](../../directives.md)
 
 ---
 
-`.NET` 版 directive 示例集中在一个项目里，通过子命令区分不同指令。
+The `.NET` directive examples live in a single project and use subcommands to select the
+directive to run.
 
-## 运行方式
+## How to run
 
-以下命令相对于 `mkp-kit/dotnet/`：
+The commands below are relative to `mkp-kit/dotnet/`:
 
 ```powershell
 dotnet run --project .\examples\Directives -- sn --port COM5
@@ -17,14 +18,14 @@ dotnet run --project .\examples\Directives -- ahttpbase http://192.168.1.10:8000
 dotnet run --project .\examples\Directives -- ajson2log D:\tmp\demo.json /eMMC/applog/demo.log --port COM5
 ```
 
-通用帮助：
+Generic help:
 
 ```powershell
 dotnet run --project .\examples\Directives -- --help
 dotnet run --project .\examples\Directives -- atime --help
 ```
 
-## 当前支持的子命令
+## Currently supported subcommands
 
 - `sn`
 - `aversion`
@@ -46,14 +47,14 @@ dotnet run --project .\examples\Directives -- atime --help
 - `acancel`
 - `aplay`
 
-## 约定
+## Conventions
 
-- 查询类 directive 通常直接打印强类型结果或 JSON 结构
-- `aplay` 会返回“已启动”样式的本地包装结果，而不是等待设备同步回放完成
-- 真实 directive 分发逻辑位于 `Program.cs`
+- Query style directives print the strongly typed result, either bare or as a JSON structure
+- `aplay` returns a playback status text payload wrapped for the caller; it does not wait for
+  the device to finish playing
+- The real directive dispatch logic lives in `Program.cs`
 
-## 注意事项
+## Notes
 
-- 若新增或修改 directive 子命令，请同步更新本文件与 `../../directives.md`
-- 更完整的 `.NET` directive API / parser / return type 说明见 `../../directives.md`
-
+- If you change a shared directive contract, update this file and `../../directives.md` together
+- The `.NET` directive API / parser / return type reference lives in `../../directives.md`

@@ -1,5 +1,9 @@
 # MKP Kit 是否可以继续 port 到 Node.js（research）
 
+> **Note on file names (2026-12-07).** This is a point-in-time research/spec record. Bare `.md`
+> is now the English default and Chinese uses `.zh.md`, so the `.en.md` paths mentioned below no
+> longer exist and now map to the bare-name English file. Do not treat this document as a live file map.
+
 更新日期：2026-11-12
 
 ## TL;DR

@@ -1,19 +1,19 @@
 # MKP C++
 
-[English](./README.en.md) | 中文 | [共享总览](../README.md) | [共享指令说明](../directives.md) | [C++ 指令补充](./directives.md)
+[中文](./README.zh.md) | English | [Shared Overview](../README.md) | [Shared Directives](../directives.md) | [C++ Directive Notes](./directives.md)
 
 ---
 
-本文档只维护 `mkp-kit/cpp/` 的 **C++ 语言特有用法与差异**。
+This document only keeps **C++-specific usage and differences** for `mkp-kit/cpp/`.
 
-跨语言共享内容统一维护在仓库根目录：
+Cross-language shared content is maintained at the repository root:
 
-- 共享总览：`../README.md`
-- 共享指令说明：`../directives.md`
+- Shared overview: `../README.md`
+- Shared directive semantics: `../directives.md`
 
-## 构建
+## Build
 
-在 `mkp-kit` monorepo 中，C++ 实现位于 `cpp/` 子目录。
+Inside the `mkp-kit` monorepo, the C++ implementation lives under `cpp/`.
 
 ```powershell
 cd D:\projects\mkp-kit\cpp
@@ -21,21 +21,21 @@ cmake -S . -B build
 cmake --build build
 ```
 
-默认统一使用 `cpp/build/` 作为构建输出目录；除非你有明确区分生成器、配置或临时实验的需要，否则不再推荐保留 `build-core`、`build-http`、`build-nmake`、`build-vs` 这类变体目录。
+Use `cpp/build/` as the default shared build output directory. Unless you have a specific need to separate generators, configurations, or short-lived experiments, keeping long-lived variant directories such as `build-core`, `build-http`, `build-nmake`, or `build-vs` is no longer recommended.
 
-当前 `CMakeLists.txt` 默认配置：
+Current default `CMakeLists.txt` configuration:
 
-- C++ 标准：`C++17`
+- C++ standard: `C++17`
 - `MKP_CPP_BUILD_EXAMPLES=ON`
 - `MKP_CPP_BUILD_HTTP_TOOLS=ON`
 - `MKP_CPP_BUILD_TESTS=OFF`
 
-内置头文件依赖：
+Vendored headers:
 
 - `include/nlohmann/json.hpp`
 - `include/httplib.h`
 
-如需测试构建，可额外开启：
+To build tests as well:
 
 ```powershell
 cmake -S . -B build -DMKP_CPP_BUILD_TESTS=ON
@@ -43,9 +43,9 @@ cmake --build build
 ctest --test-dir build
 ```
 
-如果需要切换生成器，优先直接重建 `build/`，而不是长期并存多个 `build-*` 目录。
+If you need to switch generators, prefer rebuilding `build/` instead of keeping multiple long-lived `build-*` directories.
 
-## 快速开始
+## Quick Start
 
 ```cpp
 #include <iostream>
@@ -68,35 +68,35 @@ int main() {
 }
 ```
 
-端口选择顺序：
+Port selection order:
 
-- 优先读取环境变量 `MKP_SFPORT`
-- 或在 CLI / examples 中显式传 `--port COMx`
-- 若都未提供，则做 Windows 侧的 `COM1..COM32` 启发式探测
+- Prefer `MKP_SFPORT`
+- Or pass `--port COMx` explicitly in CLI / examples
+- Otherwise fall back to a Windows-side heuristic probe over `COM1..COM32`
 
-## 示例
+## Examples
 
-以下路径与命令均相对于 `mkp-kit/cpp/`。
+All paths and commands below are relative to `mkp-kit/cpp/`.
 
-| 示例 | 源码路径 | 运行命令 | 示例行为 |
+| Example | Source Path | Run Command | Behavior |
 |---|---|---|---|
-| `m10` | `examples/m10.cpp` | `build\example-m10.exe --port COM5` | 鼠标左平移 `400`，然后再向上移动 `400` |
-| `kpad` | `examples/kpad.cpp` | `build\example-kpad.exe --port COM5` | 输出 `Hello MKP!`（区分大小写） |
-| `context_keys` | `examples/context_keys.cpp` | `build\example-context_keys.exe --port COM5` | 演示 helper / controller 层键盘按下、抬起、组合与全释放 |
-| `common` | `examples/common/common.hpp` | 被其它示例复用 | 提供串口初始化与输出辅助 |
+| `m10` | `examples/m10.cpp` | `build\example-m10.exe --port COM5` | Move left by `400`, then move up by `400` |
+| `kpad` | `examples/kpad.cpp` | `build\example-kpad.exe --port COM5` | Type `Hello MKP!` with case preserved |
+| `context_keys` | `examples/context_keys.cpp` | `build\example-context_keys.exe --port COM5` | Demonstrates helper / controller key down, key up, combos, and release-all |
+| `common` | `examples/common/common.hpp` | Reused by other examples | Shared serial bootstrap and output helpers |
 
-常见 directive 示例：
+Common directive examples:
 
-| 指令示例 | 源码路径 | 运行命令 | 用途 |
+| Directive Example | Source Path | Run Command | Purpose |
 |---|---|---|---|
-| `sn` / `aversion` / `alive` | `examples/directives/<name>.cpp` | `build\example-directive-sn.exe --port COM5` | 查询设备序列号、版本与在线状态 |
-| `list_dir` / `clean_dir` / `delete_file` | `examples/directives/<name>.cpp` | `build\example-directive-list_dir.exe /eMMC/applog --port COM5` | 浏览目录、清理目录、删除文件 |
-| `join` / `wifi_auto` / `ahttpbase` | `examples/directives/<name>.cpp` | `build\example-directive-join.exe <ssid> <password> --port COM5` | 配置 Wi‑Fi、自动联网与 HTTP 基地址 |
-| `ainsp` / `atime` | `examples/directives/<name>.cpp` | `build\example-directive-atime.exe /eMMC/applog/spike.log --port COM5` | 查看日志信息与时长 |
-| `adumj` / `aget` / `aput` / `ajson2log` | `examples/directives/<name>.cpp` | `build\example-directive-ajson2log.exe D:\tmp\demo.json /eMMC/applog/demo.log --port COM5` | 上传、下载与 JSON/日志互转 |
-| `alog` / `astop` / `acancel` | `examples/directives/<name>.cpp` | `build\example-directive-alog.exe mkpdemo/demo --port COM5` | 开始录制、停止录制与取消 |
+| `sn` / `aversion` / `alive` | `examples/directives/<name>.cpp` | `build\example-directive-sn.exe --port COM5` | Query device serial number, version, and liveness |
+| `list_dir` / `clean_dir` / `delete_file` | `examples/directives/<name>.cpp` | `build\example-directive-list_dir.exe /eMMC/applog --port COM5` | Browse directories, clean directories, delete files |
+| `join` / `wifi_auto` / `ahttpbase` | `examples/directives/<name>.cpp` | `build\example-directive-join.exe <ssid> <password> --port COM5` | Configure Wi‑Fi, auto-connect, and HTTP base URL |
+| `ainsp` / `atime` | `examples/directives/<name>.cpp` | `build\example-directive-atime.exe /eMMC/applog/spike.log --port COM5` | Inspect log metadata and duration |
+| `adumj` / `aget` / `aput` / `ajson2log` | `examples/directives/<name>.cpp` | `build\example-directive-ajson2log.exe D:\tmp\demo.json /eMMC/applog/demo.log --port COM5` | Upload, download, and convert JSON/log files |
+| `alog` / `astop` / `acancel` | `examples/directives/<name>.cpp` | `build\example-directive-alog.exe mkpdemo/demo --port COM5` | Start recording, stop recording, and cancel |
 
-## C++ 特有表面
+## C++-Specific Surfaces
 
 ### CLI
 
@@ -110,7 +110,7 @@ build\mkp.exe --port COM5 m10 -400 -400
 build\mkp.exe --port COM5 kpad "Hello MKP!"
 ```
 
-当前内置 CLI 只覆盖一个较小的常用命令子集：
+The built-in CLI currently covers a smaller common-command subset:
 
 - `sn`
 - `alive`
@@ -126,16 +126,16 @@ build\mkp.exe --port COM5 kpad "Hello MKP!"
 build\mkp-server.exe --sf-port COM5 --port 8000 --db .\.mkp-server-records.json
 ```
 
-当前支持：
+Current support includes:
 
-- JWT 登录：`POST /api/v1/auth/token`
-- CORS 预检：`OPTIONS *`
-- 健康检查：`GET /health`
-- 版本查询：`GET /api/v1/version`
-- directive 录制 / 停止 / 回放 / 删除 / 取消相关 API
-- JSON 文件持久化的录制记录存储
+- JWT login: `POST /api/v1/auth/token`
+- CORS preflight: `OPTIONS *`
+- Health check: `GET /health`
+- Version endpoint: `GET /api/v1/version`
+- Directive APIs for record / stop / replay / delete / cancel flows
+- JSON-file persistence for recorded macro metadata
 
-### 转换工具与文件服务
+### Converter Tools and File Server
 
 ```powershell
 build\mkp-converter.exe -f .\sample.log
@@ -145,31 +145,31 @@ build\mkp-log2json.exe .\sample.log .\sample.json
 build\mkp-file-server.exe -r .\file_root -p 8080
 ```
 
-## 仓库结构
+## Repository Layout
 
-以下路径均相对于 `mkp-kit/cpp/`。
+All paths below are relative to `mkp-kit/cpp/`.
 
-| 路径 | 说明 |
+| Path | Description |
 |---|---|
-| `include/mkp/sdk.hpp` | 串口对象、directive API、transport 抽象 |
-| `include/mkp/models.hpp` | 返回模型与 option 类型 |
-| `include/mkp/controller.hpp` | 更高层 controller / helper 能力 |
-| `src/parser.cpp` | parser 注册与输出解析逻辑 |
-| `src/helper.cpp` | 键鼠 helper 与高层输入动作 |
-| `src/controller.cpp` | 更高层录制、回放、文件与输入封装 |
-| `src/server.cpp` | HTTP server 与记录存储 |
-| `src/file_server.cpp` | 文件上传、下载与目录浏览服务 |
-| `src/converter.cpp` | JSON / log 转换工具逻辑 |
-| `src/bin/` | `mkp` / `mkp-server` / `mkp-file-server` 等可执行入口 |
-| `examples/` | `m10` / `kpad` / directive 示例 |
-| `directives.md` | C++ 版 directive 补充说明 |
+| `include/mkp/sdk.hpp` | Serial port object, directive API, and transport abstraction |
+| `include/mkp/models.hpp` | Return models and option types |
+| `include/mkp/controller.hpp` | Higher-level controller / helper capabilities |
+| `src/parser.cpp` | Parser registration and output parsing logic |
+| `src/helper.cpp` | Mouse / keyboard helpers and higher-level input actions |
+| `src/controller.cpp` | Higher-level record, replay, file, and input wrappers |
+| `src/server.cpp` | HTTP server and record storage |
+| `src/file_server.cpp` | File upload, download, and directory listing service |
+| `src/converter.cpp` | JSON / log conversion tool logic |
+| `src/bin/` | Executable entry points such as `mkp`, `mkp-server`, and `mkp-file-server` |
+| `examples/` | `m10`, `kpad`, and directive examples |
+| `directives.md` | C++ directive supplement |
 
-## C++ 特有注意事项
+## C++-Specific Notes
 
-- 当前串口 transport 以 Windows 为主；文档和示例默认按 `COMx` 说明。
-- `mkp-server` 当前使用 JSON 文件持久化录制记录，尚未切换到 SQLite。
-- `mkp-client` 目前尚未提供，与 Python / Rust / Node 下更完整的客户端表面相比仍有差距。
-- `mkp-converter` 已可完成 C++ 侧 roundtrip，但二进制 `.log` 的某些细节尚未完全对齐 Go / Node 工具链。
-- 当前有超时与解析错误调试输出能力，但自动摘要与排障信息丰富度不如 Python 版。
+- The current serial transport is primarily Windows-oriented; docs and examples assume `COMx` naming.
+- `mkp-server` currently persists records to a JSON file instead of SQLite.
+- `mkp-client` is not provided yet, so the client surface is still behind Python / Rust / Node.
+- `mkp-converter` already supports C++-side roundtrips, but some binary `.log` details are not yet fully aligned with the Go / Node toolchain.
+- Timeout and parse-failure diagnostics exist, but the automatic summaries are still less rich than the Python implementation.
 
 

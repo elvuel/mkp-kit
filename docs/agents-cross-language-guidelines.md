@@ -49,8 +49,8 @@ Parity work must treat the following as shared SDK contracts unless explicitly e
 - CLI and HTTP request or response shapes, when exposed
 - example command forms and example output forms
 - repo terminology for the same MKP concept
-- `README.md` / `README.en.md` section structure and section intent
-- `directives.md` / `directives.en.md` section structure and section intent
+- `README.md` / `README.zh.md` section structure and section intent
+- `directives.md` / `directives.zh.md` section structure and section intent
 
 Implication:
 
@@ -76,11 +76,25 @@ The structure and section intent of language READMEs and directive references ar
 
 Implication:
 
-- `README.md` / `README.en.md` should keep comparable high-level sections across languages
-- `directives.md` / `directives.en.md` should keep comparable high-level sections across languages
+- `README.md` / `README.zh.md` should keep comparable high-level sections across languages
+- `directives.md` / `directives.zh.md` should keep comparable high-level sections across languages
 - when a section is not applicable, the section should remain and say so explicitly rather than disappearing silently
 
-### 6. Completion requires explicit parity closure
+### 6. English is the default documentation language
+
+The bare-name Markdown file is the English version; Chinese carries an explicit `.zh.md`
+suffix. The `.en.md` suffix is not used anywhere in this repository. The rule covers every
+Markdown file in the monorepo, including subdirectories and documents added later.
+
+Implication:
+
+- `README.md` / `directives.md` are English, `README.zh.md` / `directives.zh.md` are Chinese
+- a bilingual document pair keeps a nav line on line 3 of both files pointing at each other
+- a Chinese-only Markdown file is legacy: touching it means adding the English bare-name
+  version and moving the Chinese text to `<name>.zh.md`, not creating another one
+- naming a new English document `<name>.en.md` is a convention violation
+
+### 7. Completion requires explicit parity closure
 
 Shared-surface work is not complete just because one implementation compiles or one example runs.
 Completion requires either cross-language alignment or an explicit recorded exception.
@@ -91,7 +105,7 @@ Implication:
 - if not aligned, the remaining gap must be stated explicitly
 - silent divergence should be treated as unfinished work
 
-### 7. Intentional deviations need a registry
+### 8. Intentional deviations need a registry
 
 The monorepo needs a single place to record intentional cross-language differences.
 That registry is `docs/parity-exceptions.md`.
@@ -102,7 +116,7 @@ Implication:
 - if a shared difference is not recorded there, treat it as unintended drift
 - remove or update the entry when the deviation is resolved
 
-### 8. Validation should prove parity-sensitive paths when practical
+### 9. Validation should prove parity-sensitive paths when practical
 
 Validation should not be limited to the language being edited when the change affects a shared contract.
 At minimum, parity-sensitive work should validate one baseline path and one non-Go path when practical.

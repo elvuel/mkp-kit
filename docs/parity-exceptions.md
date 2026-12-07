@@ -9,6 +9,7 @@ If a shared difference is not recorded here, treat it as unintended drift and fi
 - One entry per intentional exception.
 - Keep entries concise but specific.
 - Update or remove the entry as soon as the gap is resolved.
+- Doc filenames follow the repo convention: bare `<name>.md` is English, `<name>.zh.md` is Chinese.
 - Link the affected language docs when the difference is user-visible.
 
 ## Entry Template
@@ -26,9 +27,9 @@ If a shared difference is not recorded here, treat it as unintended drift and fi
 - User-visible impact: <none | describe impact>
 - Required doc updates:
   - <language>/README.md
-  - <language>/README.en.md
+  - <language>/README.zh.md
   - <language>/directives.md
-  - <language>/directives.en.md
+  - <language>/directives.zh.md
 - Validation notes: <what was or was not verified>
 - Follow-up: <what must happen to remove this exception>
 ```

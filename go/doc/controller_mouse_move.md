@@ -1,27 +1,27 @@
-# Controller.MouseMove 使用说明
+# Controller.MouseMove Usage Guide
 
-本文说明 `github.com/elvuel/mkp-kit/go/controller.Controller` 中与拟人化鼠标移动相关的 API，重点是 `Controller.MouseMove`。
+This document explains the human-like mouse movement APIs on `github.com/elvuel/mkp-kit/go/controller.Controller`, with a focus on `Controller.MouseMove`.
 
-## 1. 适用场景
+## 1. When to use it
 
-`Controller.MouseMove` 用于通过 MKP 设备发送一段相对鼠标移动。它不是一次性发送一个 `m10 --x --y`，而是通过 `MouseMovementSimulator` 生成多段轨迹点，再逐步发送 `m10` 指令，使移动更平滑、更接近人工移动。
+`Controller.MouseMove` sends one relative mouse movement through an MKP device. Instead of sending a single low-level `m10 --x --y` command, it uses `MouseMovementSimulator` to generate multiple trajectory points and replays them as `m10` commands, producing smoother and more human-like movement.
 
-适合：
+Use it when you need to:
 
-- 拖拽时保持某个鼠标按钮按下；
-- 将一次较大的相对移动拆成平滑轨迹；
-- 需要过冲、修正、抖动、停顿等拟人化轨迹特征；
-- 移动开始时附带一次滚轮输入。
+- hold a mouse button while dragging;
+- split a larger relative movement into a smooth trajectory;
+- use human-like movement features such as overshoot, correction, jitter, and pauses;
+- send one wheel delta at the beginning of a movement.
 
-如果你只需要发送一个低层 `m10` 指令，可以直接使用：
+If you only need a single low-level `m10` command, use `Mouse10` directly:
 
 ```go
 sfport.Mouse10(mkpgo.NewM10Option().SetX(100).SetY(50))
 ```
 
-如果你需要多个动态 step、每段单独设置 button/wheel/pause，见本文末尾的 `MouseMoveOffsets` 相关说明。
+If you need multiple dynamic steps with per-step `button`, `wheel`, or `pause`, see the `MouseMoveOffsets` section near the end of this document.
 
-## 2. 基本初始化
+## 2. Basic setup
 
 ```go
 package main
@@ -35,7 +35,7 @@ import (
 
 func main() {
     sfport := mkpgo.NewSFSerialPort()
-    sfport.Name = "COM5" // 按实际设备端口修改
+    sfport.Name = "COM5" // Change to your actual device port.
 
     if err := sfport.Open(); err != nil {
         panic(err)
@@ -50,7 +50,7 @@ func main() {
 }
 ```
 
-## 3. API 签名
+## 3. API signature
 
 ```go
 func (c *Controller) MouseMove(
@@ -61,45 +61,45 @@ func (c *Controller) MouseMove(
 ) error
 ```
 
-参数说明：
+Parameters:
 
-| 参数 | 说明 |
+| Parameter | Description |
 |---|---|
-| `button` | 移动过程中按住的鼠标按钮名称。空字符串表示不按按钮。 |
-| `relX` | 相对 X 位移，单位为 M10 相对移动单位。正数通常表示向右。 |
-| `relY` | 相对 Y 位移，单位为 M10 相对移动单位。正数通常表示向下，具体方向取决于设备/系统坐标约定。 |
-| `interval` | 轨迹基础耗时。实际每个采样点还会受模拟器配置影响，例如 `SpeedMultiplier`、采样间隔、过冲阶段分配等。 |
-| `opts` | 本次调用临时覆盖的 `MouseMovementSimulatorOption`，不会永久修改 `Controller.MouseMovement` 的基础配置。 |
+| `button` | Mouse button name to hold during movement. An empty string means no button. |
+| `relX` | Relative X movement in M10 relative movement units. Positive values usually move right. |
+| `relY` | Relative Y movement in M10 relative movement units. Positive values usually move down, depending on the device/system coordinate convention. |
+| `interval` | Base trajectory duration. Actual per-sample timing is also affected by simulator configuration such as `SpeedMultiplier`, sampling interval, and overshoot phase ratios. |
+| `opts` | Per-call `MouseMovementSimulatorOption` overrides. They do not permanently mutate the controller's base `MouseMovement` configuration. |
 
-支持的常见按钮名称来自 `mkpgo.CheckMouseButton`：
+Common button names supported by `mkpgo.CheckMouseButton`:
 
-| 名称 | 含义 |
+| Name | Meaning |
 |---|---|
-| `""` 或未知字符串 | 不按按钮 / 释放状态 |
-| `"left"` | 左键 |
-| `"right"` | 右键 |
-| `"both"` | 左键 + 右键 |
-| `"middle"` | 中键 |
-| `"backword"` | 后退键（保留当前拼写） |
-| `"forword"` | 前进键（保留当前拼写） |
+| `""` or unknown string | No button / released state |
+| `"left"` | Left button |
+| `"right"` | Right button |
+| `"both"` | Left + right buttons |
+| `"middle"` | Middle button |
+| `"backword"` | Back button, preserving the current spelling |
+| `"forword"` | Forward button, preserving the current spelling |
 
-## 4. 常用示例
+## 4. Common examples
 
-### 4.1 不按按钮平滑移动
+### 4.1 Smooth movement without holding a button
 
 ```go
 err := ctrl.MouseMove("", 100, 50, 200*time.Millisecond)
 ```
 
-### 4.2 按住左键拖拽
+### 4.2 Drag while holding the left button
 
 ```go
 err := ctrl.MouseMove("left", 180, 0, 300*time.Millisecond)
 ```
 
-`MouseMove` 会在轨迹结束后发送一次释放按钮的 m10 指令。
+`MouseMove` sends a final release `m10` command after the trajectory finishes.
 
-### 4.3 移动开始时附带一次滚轮
+### 4.3 Send one wheel delta at movement start
 
 ```go
 err := ctrl.MouseMove(
@@ -111,15 +111,15 @@ err := ctrl.MouseMove(
 )
 ```
 
-`WithWheel(1)` 会在本次移动回放的第一条 `m10` 指令中发送一次 `--w 1`。它不会被每个轨迹采样点重复发送，因此不会因为轨迹拆分而放大滚轮次数。
+`WithWheel(1)` sends `--w 1` once on the first replayed `m10` command. It is not repeated for every trajectory sample, so the wheel event is not multiplied by the number of generated points.
 
-清除已有默认 wheel：
+To clear an existing default wheel value:
 
 ```go
 err := ctrl.MouseMove("", 60, 30, 180*time.Millisecond, mkpgo.WithoutWheel())
 ```
 
-### 4.4 关闭过冲、抖动、停顿
+### 4.4 Disable overshoot, jitter, and pause
 
 ```go
 err := ctrl.MouseMove(
@@ -133,9 +133,9 @@ err := ctrl.MouseMove(
 )
 ```
 
-适合需要更确定轨迹、减少随机性的场景。
+This is useful when you want more deterministic movement with less randomness.
 
-### 4.5 调整轨迹曲线
+### 4.5 Adjust the trajectory curve
 
 ```go
 err := ctrl.MouseMove(
@@ -147,9 +147,9 @@ err := ctrl.MouseMove(
 )
 ```
 
-`WithBesselOffset(ctrlOffset, correctionOffset)` 会影响贝塞尔控制点偏移，进而改变轨迹弯曲程度。
+`WithBesselOffset(ctrlOffset, correctionOffset)` changes Bezier control-point offsets and therefore changes the trajectory curvature.
 
-### 4.6 使用自定义配置
+### 4.6 Use a custom simulator config
 
 ```go
 cfg := mkpgo.DefaultMouseMovementSimulatorConfig()
@@ -168,38 +168,38 @@ err := ctrl.MouseMove(
 )
 ```
 
-注意：`WithConfig(cfg)` 会替换本次调用使用的配置对象。若后续还会修改 `cfg`，请自行管理共享引用带来的影响。
+Note: `WithConfig(cfg)` replaces the config object used by this call. If you mutate `cfg` later, manage shared references accordingly.
 
-## 5. 可用的移动模拟器选项
+## 5. Movement simulator options
 
-常用 `MouseMovementSimulatorOption`：
+Common `MouseMovementSimulatorOption` values:
 
-| 选项 | 说明 |
+| Option | Description |
 |---|---|
-| `mkpgo.WithWheel(wheel)` | 本次移动开始时附带一次滚轮位移。 |
-| `mkpgo.WithoutWheel()` | 清除本次移动的滚轮位移。 |
-| `mkpgo.WithBesselOffset(ctrl, correction)` | 设置冲刺/修正阶段贝塞尔控制点偏移。 |
-| `mkpgo.WithUnitsPerSecond(v)` | 设置自动估算移动时长时使用的 M10 单位/秒。 |
-| `mkpgo.WithPixelsPerUnit(v)` | 设置屏幕像素到 M10 单位比例。 |
-| `mkpgo.WithOvershoot(true/false)` | 开关过冲阶段。 |
-| `mkpgo.WithoutOvershoot()` | 关闭过冲阶段。 |
-| `mkpgo.WithPause(true/false)` | 开关阶段间停顿。 |
-| `mkpgo.WithoutPause()` | 关闭阶段间停顿。 |
-| `mkpgo.WithJitter(true/false)` | 开关随机抖动。 |
-| `mkpgo.WithoutJitter()` | 关闭随机抖动。 |
-| `mkpgo.WithConfig(cfg)` | 替换本次调用的模拟器配置。 |
+| `mkpgo.WithWheel(wheel)` | Send one wheel delta at the start of this movement. |
+| `mkpgo.WithoutWheel()` | Clear the wheel delta for this movement. |
+| `mkpgo.WithBesselOffset(ctrl, correction)` | Set Bezier control-point offsets for sprint/correction phases. |
+| `mkpgo.WithUnitsPerSecond(v)` | Set the M10 units/second used for automatic duration estimation. |
+| `mkpgo.WithPixelsPerUnit(v)` | Set the screen-pixel to M10-unit scale. |
+| `mkpgo.WithOvershoot(true/false)` | Enable or disable the overshoot phase. |
+| `mkpgo.WithoutOvershoot()` | Disable the overshoot phase. |
+| `mkpgo.WithPause(true/false)` | Enable or disable phase pause behavior. |
+| `mkpgo.WithoutPause()` | Disable phase pause behavior. |
+| `mkpgo.WithJitter(true/false)` | Enable or disable random jitter. |
+| `mkpgo.WithoutJitter()` | Disable random jitter. |
+| `mkpgo.WithConfig(cfg)` | Replace the simulator config for this call. |
 
-## 6. 与 `MouseMoveOffsets` 的关系
+## 6. Relationship to `MouseMoveOffsets`
 
-`MouseMove` 适合一次完整移动：
+Use `MouseMove` for one complete movement:
 
 ```go
 ctrl.MouseMove("left", 100, 0, 200*time.Millisecond)
 ```
 
-当你需要多个 step，并且每个 step 有独立的 `button`、`wheel`、`pause`，使用 `MouseMoveOffsets`。
+Use `MouseMoveOffsets` when you need multiple steps and each step may have its own `button`, `wheel`, or `pause`.
 
-当前签名：
+Current signature:
 
 ```go
 func (c *Controller) MouseMoveOffsets(
@@ -210,13 +210,13 @@ func (c *Controller) MouseMoveOffsets(
 ) error
 ```
 
-`ctx` 是第一个参数：
+`ctx` is the first parameter:
 
-- 可传 `context.Background()` 表示不主动取消；
-- 可传 `context.WithCancel` / `context.WithTimeout` 创建的 context 来取消动态/流式移动；
-- 如果传入 `nil`，内部会按 `context.Background()` 处理。
+- pass `context.Background()` when you do not need active cancellation;
+- pass a context created with `context.WithCancel` / `context.WithTimeout` to cancel dynamic or streaming movement;
+- if `nil` is passed, it is treated as `context.Background()` internally.
 
-### 6.1 固定 offsets
+### 6.1 Fixed offsets
 
 ```go
 offsets := []mkpgo.MouseMoveOffset{
@@ -228,7 +228,7 @@ offsets := []mkpgo.MouseMoveOffset{
 err := ctrl.MouseMoveOffsets(context.Background(), "", offsets)
 ```
 
-旧版 `[][2]int` 仍然可用，但也需要传入 `ctx`：
+The legacy `[][2]int` form is still supported, but it also requires `ctx`:
 
 ```go
 err := ctrl.MouseMoveOffsets(context.Background(), "left", [][2]int{
@@ -237,9 +237,9 @@ err := ctrl.MouseMoveOffsets(context.Background(), "left", [][2]int{
 })
 ```
 
-### 6.2 动态/流式 offsets
+### 6.2 Dynamic / streaming offsets
 
-当 offsets 是动态产生或流式产生时，可以把 channel 直接传给 `MouseMoveOffsets`：
+For dynamically generated or streaming offsets, pass a channel directly to `MouseMoveOffsets`:
 
 ```go
 ctx, cancel := context.WithCancel(context.Background())
@@ -256,21 +256,21 @@ go func() {
 err := ctrl.MouseMoveOffsets(ctx, "", offsetCh)
 ```
 
-也可以显式使用 `MouseMoveOffsetsStream`，语义相同，但类型更明确：
+You can also call `MouseMoveOffsetsStream` explicitly; it has the same behavior but a more specific type:
 
 ```go
 err := ctrl.MouseMoveOffsetsStream(ctx, "", offsetCh)
 ```
 
-> 注意：当前 `ctx` 会在每个 offset step 开始前检查；如果某个 step 已经开始执行轨迹或正在执行 step 后的 `Pause`，会等该 step 完成后再返回取消错误。
+> Note: `ctx` is currently checked before each offset step starts. If a step is already replaying its trajectory or sleeping in its post-step `Pause`, cancellation returns after that step finishes.
 
-## 7. 注意事项
+## 7. Notes
 
-- `relX` / `relY` 是 M10 相对移动单位，不一定等同于屏幕像素。
-- `MouseMove` 会将一次移动拆成多个 `m10` 指令，因此移动耗时和轨迹点数量会受配置影响。
-- `WithWheel` 只在本次移动开始时发送一次，不会在每个轨迹点重复发送。
-- 默认 `m10` 选项是异步发送，适合高频轨迹回放。
-- 如果直接操作底层同步指令，确保按需启动 `go sfport.Read()`；普通异步 `m10` 移动通常不依赖同步输出读取。
+- `relX` / `relY` are M10 relative movement units, not necessarily screen pixels.
+- `MouseMove` splits one movement into multiple `m10` commands, so duration and sample count depend on simulator configuration.
+- `WithWheel` is sent once at movement start and is not repeated for every trajectory point.
+- `m10` options are asynchronous by default, which is suitable for high-frequency trajectory replay.
+- If you use low-level synchronous commands directly, make sure `go sfport.Read()` is running when needed. Normal asynchronous `m10` movement usually does not depend on synchronous output reading.
 
 
 

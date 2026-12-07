@@ -11,3 +11,6 @@ dotnet/**/obj/
 java/.gradle/
 java/.gradle-tmp*/
 java/**/build/
+
+# Disposable agent/session scratch dirs (see AGENTS.md > Skill Routing)
+.tmp_artifacts/

@@ -1,6 +1,6 @@
 # MKP Kit
 
-中文 | [English](./README.en.md) | [共享指令说明](./directives.md)
+[中文](./README.zh.md) | English | [Shared Command Reference](./directives.md)
 
 [![PyPI](https://img.shields.io/pypi/v/mkp-python?logo=pypi&logoColor=white&color=3775A9)](https://pypi.org/project/mkp-python/)
 [![npm](https://img.shields.io/npm/v/%40elvuel%2Fmkp-node?logo=npm&logoColor=white&color=CB3837)](https://www.npmjs.com/package/@elvuel/mkp-node)
@@ -16,114 +16,114 @@
 
 ---
 
-`mkp-kit` 是 MKP 设备 SDK 的 monorepo，统一维护 Go、Python、Rust、Node.js、C++、.NET、Java 七个语言实现。
+`mkp-kit` is the monorepo for the MKP device SDK, maintained across Go, Python, Rust, Node.js, C++, .NET, and Java.
 
-## MKP 是什么？
+## What is MKP?
 
-**MKP** 指一套通过串口控制的 **鼠标 / 键盘录制、回放与文件管理设备及其 CLI 指令协议**。
+**MKP** is a serial-controlled **mouse / keyboard recording, replay, and file-management device protocol**.
 
-典型链路如下：
+A typical flow looks like this:
 
 ```text
-上位机程序 -> 串口 -> MKP 设备 / 固件 -> USB HID 鼠标 / 键盘事件 -> 目标系统
+Host program -> serial port -> MKP device / firmware -> USB HID mouse / keyboard events -> target system
 ```
 
-也就是说，七个语言端口共享的是同一套设备协议、同一批 directive 语义、以及同一组设备侧录制 / 回放 / 文件管理能力。
+All seven language ports therefore share the same device protocol, the same directive semantics, and the same device-side recording / replay / file-management capabilities.
 
-## Monorepo 定位
+## Monorepo Positioning
 
-`mkp-kit` 不再把 Go、Python、Rust、Node.js、C++、.NET、Java 视为多个互不相关的仓库，而是把它们视为 **同一 SDK 产品的七种语言实现**。
+`mkp-kit` no longer treats Go, Python, Rust, Node.js, C++, .NET, and Java as unrelated repositories. It treats them as **seven language implementations of one SDK product**.
 
-因此，以下内容默认按跨语言能力统一维护：
+The following should therefore be maintained as cross-language concerns by default:
 
-- directive 语义与默认行为
-- parser / 返回结构的契约含义
-- examples 的覆盖范围与行为说明
-- README / directives 双语规范文档
-- 需求实现与 bug 修复的一致性
+- directive semantics and default behavior
+- parser / response-model contract meaning
+- example coverage and documented behavior
+- bilingual README / directive reference docs
+- consistency of feature work and bug fixes
 
-## 共享能力总览
+## Shared Capability Overview
 
-| 能力 | 说明 | 典型 directive |
+| Capability | Description | Typical directives |
 |---|---|---|
-| 串口连接 | 打开设备、发送原始 directive、同步 / 异步等待输出 | `send_directive` / `send_parsed` 等各语言封装 |
-| 鼠标控制 | 相对移动、按键、滚轮、全释放 | `m10` |
-| 键盘控制 | 按下、释放、点击、组合键 | `kpad` |
-| 录制回放 | 设备端录制、停止、取消、回放 | `alog`、`astop`、`acancel`、`aplay` |
-| 文件管理 | 浏览目录、删除文件、清理目录、导入导出日志 | `list_dir`、`delete_file`、`clean_dir`、`aget`、`aput`、`ajson2log` |
-| 设备信息 | SN、心跳、版本、日志时长、日志详情 | `sn`、`alive`、`aversion`、`atime`、`ainsp` |
-| 网络配置 | Wi‑Fi、HTTP 基地址等设备侧配置 | `join`、`wifi_auto`、`ahttpbase` |
+| Serial connectivity | Open devices, send raw directives, and wait for synchronous or asynchronous output | language-specific `send_directive` / `send_parsed` wrappers |
+| Mouse control | Relative movement, buttons, wheel, release-all | `m10` |
+| Keyboard control | Key down, key up, tap, combinations | `kpad` |
+| Recording / replay | Device-side recording, stop, cancel, replay | `alog`, `astop`, `acancel`, `aplay` |
+| File management | Browse directories, delete files, clean directories, import/export logs | `list_dir`, `delete_file`, `clean_dir`, `aget`, `aput`, `ajson2log` |
+| Device information | Serial number, heartbeat, version, log duration, log inspection | `sn`, `alive`, `aversion`, `atime`, `ainsp` |
+| Network configuration | Wi‑Fi and device-side HTTP base configuration | `join`, `wifi_auto`, `ahttpbase` |
 
-共享 directive 语义请直接查阅 [`directives.md`](./directives.md)。
+For shared directive semantics, use [`directives.md`](./directives.md).
 
-## 仓库结构
+## Repository Layout
 
-- `go/`：Go 版 SDK / helper / controller / examples / 语言补充文档
-- `python/`：Python 版 SDK / server / CLI / converter / file server / 语言补充文档
-- `rust/`：Rust 版 SDK / server / CLI / converter / file server / 语言补充文档
-- `node/`：Node.js 版 SDK / server / CLI / converter / file server / 语言补充文档
-- `cpp/`：C++ 版 SDK / helper / controller / server / converter / file server / 语言补充文档
-- `dotnet/`：.NET 版 SDK / CLI / client / server / converter / file server / examples 与语言补充文档
-- `java/`：Java 版 SDK / parser / serial transport / helper / controller / examples 与语言补充文档
-- `docs/`：仓库级治理、研究、维护说明等补充文档
+- `go/`: Go SDK, helpers, controller, examples, and language-specific supplement docs
+- `python/`: Python SDK, server, CLI, converter, file server, examples, and language-specific supplement docs
+- `rust/`: Rust SDK, server, CLI, converter, file server, examples, and language-specific supplement docs
+- `node/`: Node.js SDK, server, CLI, converter, file server, examples, and language-specific supplement docs
+- `cpp/`: C++ SDK, helpers, controller, server, converter, file server, examples, and language-specific supplement docs
+- `dotnet/`: .NET SDK, CLI, client, server, converter, file server, examples, and language-specific supplement docs
+- `java/`: Java SDK, parser, serial transport, helpers, controller, examples, and language-specific supplement docs
+- `docs/`: repo-level governance, research, and maintenance notes
 
-## 文档维护策略
+## Documentation Strategy
 
-从现在开始，文档按两层维护：
+Documentation now follows a two-layer structure:
 
-1. **根目录共享文档**：维护跨语言一致的内容
-   - `README.md` / `README.en.md`
-   - `directives.md` / `directives.en.md`
-2. **语言子目录补充文档**：只维护语言实现差异
-   - 安装方式
-   - import / package / crate 名称
-   - 示例运行命令
-   - helper / controller / CLI / HTTP 暴露差异
-   - parser 注册细节、返回模型命名差异、已知限制
+1. **Root shared docs** for cross-language content
+   - `README.zh.md` / `README.md`
+   - `directives.zh.md` / `directives.md`
+2. **Language-subdirectory supplements** for implementation-specific content
+   - installation steps
+   - import / package / crate names
+   - example run commands
+   - helper / controller / CLI / HTTP exposure differences
+   - parser registration details, response-model naming differences, and known limitations
 
-这意味着：
+In practice, this means:
 
-- 共享背景、共享 directive 含义、共享维护约定，优先在仓库根目录更新
-- 语言子目录文档应尽量收敛为“本语言如何使用 / 有何差异”的补充说明
-- 若某语言暂时无法完全对齐，必须在对应子目录文档显式标出差异
+- shared background, shared directive meaning, and shared maintenance policy should be updated at the repository root first
+- language docs should converge toward “how to use this language port” plus “how it differs”
+- if one language cannot fully match the others yet, the gap should be documented explicitly in that language subtree
 
-## 语言入口
+## Language Entry Points
 
-- Go：`go/README.md`
-- Python：`python/README.md`
-- Rust：`rust/README.md`
-- Node.js：`node/README.md`
-- C++：`cpp/README.md`
-- .NET：`dotnet/README.md`
-- Java：`java/README.md`
+- Go: `go/README.zh.md`
+- Python: `python/README.zh.md`
+- Rust: `rust/README.zh.md`
+- Node.js: `node/README.zh.md`
+- C++: `cpp/README.zh.md`
+- .NET: `dotnet/README.zh.md`
+- Java: `java/README.zh.md`
 
-语言补充版 directive 说明：
+Language-specific directive supplements:
 
-- Go：`go/directives.md`
-- Python：`python/directives.md`
-- Rust：`rust/directives.md`
-- Node.js：`node/directives.md`
-- C++：`cpp/directives.md`
-- .NET：`dotnet/directives.md`
-- Java：`java/directives.md`
+- Go: `go/directives.md`
+- Python: `python/directives.md`
+- Rust: `rust/directives.md`
+- Node.js: `node/directives.md`
+- C++: `cpp/directives.md`
+- .NET: `dotnet/directives.md`
+- Java: `java/directives.md`
 
-## 目录映射
+## Directory Mapping
 
-- 原 `mkp-go` -> `go/`
-- 原 `mkp-python` -> `python/`
-- 原 `mkp-rust` -> `rust/`
-- monorepo 内新增 Node.js 实现 -> `node/`
-- monorepo 内新增 C++ 实现 -> `cpp/`
-- monorepo 内新增 .NET 实现 -> `dotnet/`
-- monorepo 内新增 Java 实现 -> `java/`
+- former `mkp-go` -> `go/`
+- former `mkp-python` -> `python/`
+- former `mkp-rust` -> `rust/`
+- Node.js implementation added natively inside the monorepo -> `node/`
+- C++ implementation added natively inside the monorepo -> `cpp/`
+- .NET implementation added natively inside the monorepo -> `dotnet/`
+- Java implementation added natively inside the monorepo -> `java/`
 
-## 历史说明
+## History
 
-当前合并方式保留了三边 Git 历史，并通过 subtree 方式导入：
+This merge keeps the existing Git histories by importing each project with subtree:
 
 - `go/` <- `mkp-go`
 - `python/` <- `mkp-python`
 - `rust/` <- `mkp-rust`
 
-`node/`、`cpp/`、`dotnet/` 与 `java/` 当前在 `mkp-kit` monorepo 中继续演进。
+`node/`, `cpp/`, `dotnet/`, and `java/` currently continue to evolve directly inside the `mkp-kit` monorepo.
 

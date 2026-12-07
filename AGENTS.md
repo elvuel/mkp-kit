@@ -31,8 +31,8 @@ For this monorepo, the following are shared contracts unless explicitly exempted
 - helper, controller, client, and service return shapes
 - CLI and HTTP request or response shapes, when exposed
 - example command shapes and example output shapes
-- `README.md` / `README.en.md` section structure and section intent
-- `directives.md` / `directives.en.md` section structure and section intent
+- `README.md` / `README.zh.md` section structure and section intent
+- `directives.md` / `directives.zh.md` section structure and section intent
 - shared terminology for the same MKP concept
 
 If a shared difference is intentional, document it in the affected language docs and in `docs/parity-exceptions.md`.
@@ -66,8 +66,8 @@ Unless `docs/parity-exceptions.md` says otherwise, keep these aligned across lan
 - model or data-structure names and user-visible fields
 - example output shape for the same directive or workflow
 - parser behavior and typed-wrapper behavior for the same response
-- `README.md` / `README.en.md` high-level section structure
-- `directives.md` / `directives.en.md` high-level section structure
+- `README.md` / `README.zh.md` high-level section structure
+- `directives.md` / `directives.zh.md` high-level section structure
 - example indexes and command-path conventions
 - terminology for the same SDK capability
 
@@ -75,17 +75,30 @@ Aligned means equivalent behavior and documented meaning, not identical syntax.
 
 ## Documentation Rules
 
+### Language Convention
+
+- English is the default documentation language for this repository. The bare-name file
+  (for example `README.md`, `directives.md`) is always the English version.
+- The Chinese version uses the explicit `.zh.md` suffix (for example `README.zh.md`,
+  `directives.zh.md`). The `.en.md` suffix is no longer used anywhere in this repository.
+- The convention applies to every Markdown file in the monorepo, including files in
+  subdirectories and any document added in the future.
+- When a document has both a Chinese and an English version, name the English one
+  `<name>.md` and the Chinese one `<name>.zh.md`, and keep the bilingual nav line on
+  line 3 of both files pointing at each other.
+- A Markdown file written only in Chinese is legacy. Do not create new ones; when touching
+  one, add the English bare-name version and move the Chinese text to `<name>.zh.md`.
 - Keep repo-wide structure and workflow docs at the monorepo root.
 - Supplementary governance, research, and maintenance notes should live under `docs/` at the repository root.
 - Keep language-specific implementation docs inside their own language directory.
 - For any affected language, keep these files aligned with the actual implementation:
   - `README.md`
-  - `README.en.md`
+  - `README.zh.md`
   - `directives.md`
-  - `directives.en.md`
+  - `directives.zh.md`
 - Preserve the monorepo path context in docs. Paths and commands inside language docs should be written relative to that language directory unless the document states otherwise.
 
-`README.md` and `README.en.md` should keep comparable high-level sections across languages:
+`README.md` and `README.zh.md` should keep comparable high-level sections across languages:
 
 - installation
 - quick start
@@ -94,7 +107,7 @@ Aligned means equivalent behavior and documented meaning, not identical syntax.
 - repository layout
 - language-specific notes
 
-`directives.md` and `directives.en.md` should keep comparable high-level sections across languages:
+`directives.md` and `directives.zh.md` should keep comparable high-level sections across languages:
 
 - scope or positioning
 - language conventions

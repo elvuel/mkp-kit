@@ -86,10 +86,10 @@ jobs:
           rm -rf release/node
           mkdir -p release/node/dist
           cp node/package.json release/node/
+          cp node/README.zh.md release/node/
           cp node/README.md release/node/
-          cp node/README.en.md release/node/
+          cp node/directives.zh.md release/node/
           cp node/directives.md release/node/
-          cp node/directives.en.md release/node/
           cp -R node/dist/src release/node/dist/
           tar -C release -czf mkp-node-${{ inputs.tag }}.tar.gz node
 
@@ -126,10 +126,10 @@ jobs:
         run: |
           rm -rf release/cpp
           mkdir -p release/cpp/bin
+          cp cpp/README.zh.md release/cpp/
           cp cpp/README.md release/cpp/
-          cp cpp/README.en.md release/cpp/
+          cp cpp/directives.zh.md release/cpp/
           cp cpp/directives.md release/cpp/
-          cp cpp/directives.en.md release/cpp/
           for file in mkp mkp-converter mkp-json2log mkp-log2json mkp-file-server mkp-server; do
             if [ -f "cpp/build-release/$file" ]; then
               cp "cpp/build-release/$file" release/cpp/bin/
@@ -184,10 +184,10 @@ jobs:
         run: |
           rm -rf release/dotnet
           mkdir -p release/dotnet
+          cp dotnet/README.zh.md release/dotnet/
           cp dotnet/README.md release/dotnet/
-          cp dotnet/README.en.md release/dotnet/
+          cp dotnet/directives.zh.md release/dotnet/
           cp dotnet/directives.md release/dotnet/
-          cp dotnet/directives.en.md release/dotnet/
           cp -R dotnet/artifacts release/dotnet/
           tar -C release -czf mkp-dotnet-${{ inputs.tag }}.tar.gz dotnet
 
@@ -228,10 +228,10 @@ jobs:
         run: |
           rm -rf release/java
           mkdir -p release/java/libs
+          cp java/README.zh.md release/java/
           cp java/README.md release/java/
-          cp java/README.en.md release/java/
+          cp java/directives.zh.md release/java/
           cp java/directives.md release/java/
-          cp java/directives.en.md release/java/
           find java/core/build/libs -maxdepth 1 -type f -name '*.jar' -exec cp {} release/java/libs/ \;
           find java/cli/build/libs -maxdepth 1 -type f -name '*.jar' -exec cp {} release/java/libs/ \;
           find java/client/build/libs -maxdepth 1 -type f -name '*.jar' -exec cp {} release/java/libs/ \;

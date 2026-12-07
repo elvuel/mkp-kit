@@ -1,66 +1,66 @@
-# MKP Node.js / TypeScript 指令补充说明
+# MKP Node.js / TypeScript Directive Supplement
 
-[English](./directives.en.md) | 中文 | [共享指令说明](../directives.md) | [Node README](./README.md)
+English | [中文](./directives.zh.md) | [Shared Command Reference](../directives.md) | [Node README](./README.md)
 
 ---
 
-## 目录
+## Table of Contents
 
-- [文档定位](#文档定位)
-- [Node 使用约定](#node-使用约定)
-- [示例索引](#示例索引)
-- [Node API 快速对照](#node-api-快速对照)
-- [输出解析索引](#输出解析索引)
-- [返回结构索引](#返回结构索引)
-- [Controller / HTTP API / CLI 对照](#controller--http-api--cli-对照)
-- [已知差异](#已知差异)
+- [Scope](#scope)
+- [Node Conventions](#node-conventions)
+- [Example Index](#example-index)
+- [Node API Mapping](#node-api-mapping)
+- [Output Parser Index](#output-parser-index)
+- [Response Model Index](#response-model-index)
+- [Controller / HTTP API / CLI Mapping](#controller--http-api--cli-mapping)
+- [Known Differences](#known-differences)
 
-## 文档定位
+## Scope
 
-共享 directive 语义请直接查阅仓库根目录：`../directives.md`。
+For shared directive semantics, read the monorepo root document directly: `../directives.md`.
 
-本文档只保留 Node.js / TypeScript 语言特有内容：
+This file only keeps Node.js / TypeScript-specific content:
 
-- Node helper / interface 映射
-- Node example 路径与运行命令
-- Node parser 的 EOF / prompt 约定
-- Node 的 HTTP server / HTTP client CLI / serial CLI 暴露方式
+- Node helper / interface mappings
+- Node example paths and run commands
+- Node parser EOF / prompt expectations
+- Node HTTP server / HTTP client CLI / serial CLI exposure
 
-## Node 使用约定
+## Node Conventions
 
-- 以下路径与命令均相对于 `mkp-kit/node/`
-- 运行示例前建议先执行一次 `npm run build`
-- `examples/directives/*` 默认连接真实设备；如需离线验证 parser，可追加 `--fixture` 切换到桩响应
-- `examples/m10.ts` / `examples/kpad.ts` 默认走 `DryRunTransport`
-- 真实设备联调时，可通过 `MKP_SERIAL_PORT` 或 `--port COMx` 指定串口；`--fixture` 会禁用真实串口并改用固定示例响应
-- Node 版同步解析由 `sendParsed()` 内部完成，不需要外部显式读循环
-- 所有 `examples/directives/*` 示例都支持统一的 `-h` / `--help` 帮助输出
+- All paths and commands below are relative to `mkp-kit/node/`
+- Run `npm run build` before examples when in doubt
+- `examples/directives/*` default to a real device; add `--fixture` when you want offline canned parser responses
+- `examples/m10.ts` / `examples/kpad.ts` default to `DryRunTransport`
+- For real hardware, provide `MKP_SERIAL_PORT` or `--port COMx`; passing `--fixture` disables the real serial port and uses canned responses instead
+- Synchronous parsing is completed inside `sendParsed()`; the Node implementation does not require an external explicit read loop
+- All `examples/directives/*` examples support the same `-h` / `--help` output format
 
-## 示例索引
+## Example Index
 
-| 指令 | 源码路径 | 运行命令 | 示例行为 |
+| Directive | Source path | Run command | Behavior |
 |---|---|---|---|
-| `sn` | `examples/directives/sn.ts` | `npm run build && node dist/examples/directives/sn.js` | 查询设备序列号 |
-| `aversion` | `examples/directives/aversion.ts` | `npm run build && node dist/examples/directives/aversion.js` | 查询版本信息，输出 `uver` / `aver` |
-| `alive` | `examples/directives/alive.ts` | `npm run build && node dist/examples/directives/alive.js` | 查询在线状态 / 心跳 |
-| `list_dir` | `examples/directives/list_dir.ts` | `npm run build && node dist/examples/directives/list_dir.js /eMMC/applog` | 列目录 |
-| `clean_dir` | `examples/directives/clean_dir.ts` | `npm run build && node dist/examples/directives/clean_dir.js /eMMC/applog` | 清理目录 |
-| `delete_file` | `examples/directives/delete_file.ts` | `npm run build && node dist/examples/directives/delete_file.js /eMMC/applog/demo.log` | 删除文件 |
-| `join` | `examples/directives/join.ts` | `npm run build && node dist/examples/directives/join.js [ssid] [password]` | 连接指定 Wi‑Fi |
-| `wifi_auto` | `examples/directives/wifi_auto.ts` | `npm run build && node dist/examples/directives/wifi_auto.js [0|1]` | 查询或设置 Wi‑Fi 自动连接 |
-| `ahttpbase` | `examples/directives/ahttpbase.ts` | `npm run build && node dist/examples/directives/ahttpbase.js [url]` | 查询或设置文件服务基地址 |
-| `ainsp` | `examples/directives/ainsp.ts` | `npm run build && node dist/examples/directives/ainsp.js /eMMC/applog/demo.log` | 读取日志基础信息，输出 `seconds` / `milsec` / `width` / `heigh` / `stpos` |
-| `atime` | `examples/directives/atime.ts` | `npm run build && node dist/examples/directives/atime.js /eMMC/applog/spike.log` | 读取日志时长 |
-| `adumj` | `examples/directives/adumj.ts` | `npm run build && node dist/examples/directives/adumj.js /eMMC/applog/demo.log` | 设备日志转动作 JSON |
-| `aget` | `examples/directives/aget.ts` | `npm run build && node dist/examples/directives/aget.js <filepath>` | 从 file server 拉取文件到 MKP |
-| `aput` | `examples/directives/aput.ts` | `npm run build && node dist/examples/directives/aput.js <filepath>` | 从 MKP 上传文件到 file server |
-| `ajson2log` | `examples/directives/ajson2log.ts` | `npm run build && node dist/examples/directives/ajson2log.js <jsonpath> <outputlogpath>` | JSON 动作转回 MKP log |
-| `alog` | `examples/directives/alog.ts` | `npm run build && node dist/examples/directives/alog.js [log_name]` | 启动同步录制 |
-| `astop` | `examples/directives/astop.ts` | `npm run build && node dist/examples/directives/astop.js` | 停止当前录制 |
+| `sn` | `examples/directives/sn.ts` | `npm run build && node dist/examples/directives/sn.js` | Query the device serial number |
+| `aversion` | `examples/directives/aversion.ts` | `npm run build && node dist/examples/directives/aversion.js` | Query version information with `uver` / `aver` |
+| `alive` | `examples/directives/alive.ts` | `npm run build && node dist/examples/directives/alive.js` | Query liveness / heartbeat |
+| `list_dir` | `examples/directives/list_dir.ts` | `npm run build && node dist/examples/directives/list_dir.js /eMMC/applog` | List directories |
+| `clean_dir` | `examples/directives/clean_dir.ts` | `npm run build && node dist/examples/directives/clean_dir.js /eMMC/applog` | Clean directories |
+| `delete_file` | `examples/directives/delete_file.ts` | `npm run build && node dist/examples/directives/delete_file.js /eMMC/applog/demo.log` | Delete files |
+| `join` | `examples/directives/join.ts` | `npm run build && node dist/examples/directives/join.js [ssid] [password]` | Connect to Wi‑Fi |
+| `wifi_auto` | `examples/directives/wifi_auto.ts` | `npm run build && node dist/examples/directives/wifi_auto.js [0|1]` | Query or set Wi‑Fi auto-connect |
+| `ahttpbase` | `examples/directives/ahttpbase.ts` | `npm run build && node dist/examples/directives/ahttpbase.js [url]` | Query or set the file-service base URL |
+| `ainsp` | `examples/directives/ainsp.ts` | `npm run build && node dist/examples/directives/ainsp.js /eMMC/applog/demo.log` | Read basic log metadata with `seconds` / `milsec` / `width` / `heigh` / `stpos` |
+| `atime` | `examples/directives/atime.ts` | `npm run build && node dist/examples/directives/atime.js /eMMC/applog/spike.log` | Read log duration |
+| `adumj` | `examples/directives/adumj.ts` | `npm run build && node dist/examples/directives/adumj.js /eMMC/applog/demo.log` | Convert a device log into action JSON |
+| `aget` | `examples/directives/aget.ts` | `npm run build && node dist/examples/directives/aget.js <filepath>` | Pull a file from the file server into MKP |
+| `aput` | `examples/directives/aput.ts` | `npm run build && node dist/examples/directives/aput.js <filepath>` | Upload a file from MKP to the file server |
+| `ajson2log` | `examples/directives/ajson2log.ts` | `npm run build && node dist/examples/directives/ajson2log.js <jsonpath> <outputlogpath>` | Convert action JSON back into MKP log format |
+| `alog` | `examples/directives/alog.ts` | `npm run build && node dist/examples/directives/alog.js [log_name]` | Start synchronous recording |
+| `astop` | `examples/directives/astop.ts` | `npm run build && node dist/examples/directives/astop.js` | Stop the current recording |
 
-## Node API 快速对照
+## Node API Mapping
 
-| 指令 | Node helper / 方法 | 返回 |
+| Directive | Node helper / method | Return |
 |---|---|---|
 | `alog` | `alog()` / `Controller.alog()` / `SerialPort.alog()` | `string` |
 | `aplay` | `SerialPort.startReplaying()` / `Controller.startReplaying()` | `Promise<void>` |
@@ -81,59 +81,59 @@
 | `atime` | `atime()` / `Controller.atime()` / `sfport.atime()` | `LogLength` |
 | `aversion` | `aversion()` / `Controller.aversion()` / `sfport.aversion()` | `MKPVersion` |
 | `ainsp` | `ainsp()` / `ainspect()` / `Controller.ainsp()` / `Controller.ainspect()` | `LogInfo` |
-| `m10` | `m10()` / `sfport.mouse10()` / `Controller.mouseMove()` | 无结构化输出 |
-| `kpad` | `typeText()` / `keyTap()` / `sfport.keypad()` / `Controller.keyTap()` | 无结构化输出 |
+| `m10` | `m10()` / `sfport.mouse10()` / `Controller.mouseMove()` | no structured output |
+| `kpad` | `typeText()` / `keyTap()` / `sfport.keypad()` / `Controller.keyTap()` | no structured output |
 
-## 输出解析索引
+## Output Parser Index
 
-Node 在 `src/parser.ts` 中注册 parser。
+Node registers parsers in `src/parser.ts`.
 
 | Directive prefix | Parse mode | EOF / prompt |
 |---|---|---|
-| `alog` | 纯文本成功输出 | `cli>` |
-| `astop` | 纯文本停止输出 | `cli>` |
-| `acancel` | 原始 JSON 文本，允许空输出 | `<EOF>` |
-| `clean_dir` / `delete_file` | 纯文本状态输出 | `cli>` |
-| `join` / `wifi_auto` | 纯文本状态输出 | `cli>` |
-| `aget` / `aput` / `ajson2log` | 纯文本输出 | `cli>` |
-| `sn` / `alive` / `aversion` / `list_dir` | JSON 提取 | `<EOF>` |
-| `ainsp` / `atime` | 行内 JSON 提取 | `<EOF>` |
-| `adumj` | JSON 提取 | `cli>` |
-| `ahttpbase` | 专用解析：优先 JSON，失败时回退 URL 行提取 | `cli>` |
+| `alog` | plain-text success output | `cli>` |
+| `astop` | plain-text stop output | `cli>` |
+| `acancel` | raw JSON text, empty output allowed | `<EOF>` |
+| `clean_dir` / `delete_file` | plain-text status output | `cli>` |
+| `join` / `wifi_auto` | plain-text status output | `cli>` |
+| `aget` / `aput` / `ajson2log` | plain-text output | `cli>` |
+| `sn` / `alive` / `aversion` / `list_dir` | JSON extraction | `<EOF>` |
+| `ainsp` / `atime` | line-JSON extraction | `<EOF>` |
+| `adumj` | JSON extraction | `cli>` |
+| `ahttpbase` | dedicated parser: JSON first, URL-line fallback | `cli>` |
 
-## 返回结构索引
+## Response Model Index
 
-| Node interface | 用途 |
+| Node interface | Usage |
 |---|---|
-| `SN` | `sn` 输出 |
-| `Heartbeat` | `alive` 输出 |
-| `MKPVersion` | `aversion` 输出；规范字段为 `uver` / `aver` |
-| `LogLength` | `atime` 输出；规范字段为 `seconds` / `milsec` |
-| `LogInfo` | `ainsp` 输出；规范字段为 `seconds` / `milsec` / `width` / `heigh` / `stpos` |
-| `FileSystem` | `list_dir` 输出 |
-| `ActionDump` | `adumj` 输出 |
-| `AHTTPBase` | `ahttpbase` 输出 |
-| `SerialPortStatus` | `snapshotStatus()` 输出 |
-| `LogOption` / `JoinOption` / `WifiAutoOption` / `AGetOption` / `APutOption` / `AJSON2LogOption` / `AHTTPBaseOption` | directive option 类型 |
-| `M10Option` / `KpadOption` / `MouseMoveOffset` | 鼠标 / 键盘与 controller option 类型 |
+| `SN` | `sn` output |
+| `Heartbeat` | `alive` output |
+| `MKPVersion` | `aversion` output; canonical fields are `uver` / `aver` |
+| `LogLength` | `atime` output; canonical fields are `seconds` / `milsec` |
+| `LogInfo` | `ainsp` output; canonical fields are `seconds` / `milsec` / `width` / `heigh` / `stpos` |
+| `FileSystem` | `list_dir` output |
+| `ActionDump` | `adumj` output |
+| `AHTTPBase` | `ahttpbase` output |
+| `SerialPortStatus` | `snapshotStatus()` output |
+| `LogOption` / `JoinOption` / `WifiAutoOption` / `AGetOption` / `APutOption` / `AJSON2LogOption` / `AHTTPBaseOption` | directive option types |
+| `M10Option` / `KpadOption` / `MouseMoveOffset` | mouse / keyboard / controller option types |
 
-## Controller / HTTP API / CLI 对照
+## Controller / HTTP API / CLI Mapping
 
-- `src/helper.ts`：`m10`、`typeText`、`keyTap`、`keyDown`、`keyUp`、`keyPresses` 等便捷 helper
-- `src/controller.ts`：更高层录制、回放、文件系统、键盘、鼠标编排
-- `src/cli.ts`：`mkp` 串口 CLI
-- `src/client.ts`：`mkp-client` HTTP client CLI
-- `src/server.ts`：HTTP server
-- `src/server_config.ts`：`server.json` / `--config` 解析
-- `src/bin/`：`mkp`、`mkp-client`、`mkp-server`、`converter`、`log2json`、`json2log`、`file-server`
+- `src/helper.ts`: helper functions such as `m10`, `typeText`, `keyTap`, `keyDown`, `keyUp`, and `keyPresses`
+- `src/controller.ts`: higher-level recording, replay, filesystem, keyboard, and mouse orchestration
+- `src/cli.ts`: `mkp` serial CLI
+- `src/client.ts`: `mkp-client` HTTP client CLI
+- `src/server.ts`: HTTP server
+- `src/server_config.ts`: `server.json` / `--config` parsing
+- `src/bin/`: `mkp`, `mkp-client`, `mkp-server`, `converter`, `log2json`, `json2log`, `file-server`
 
-## 已知差异
+## Known Differences
 
-- Node directive 示例现已默认面向真实设备，但仍可通过 `--fixture` 切换回离线桩响应。
-- Node 当前没有 Python 那样的自动串口调试摘要与 `.mkp-debug/` 机制。
-- `aversion` 现已对齐到 `uver` / `aver`；parser 仍兼容旧 `app` / `boot` 固件返回。
-- `ainsp` 现已对齐到 `seconds` / `milsec` / `width` / `heigh` / `stpos`；不再以 `name` / `path` / `size` 作为主返回结构。
-- `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` 在 Node 侧仍主要返回文本，而不是专门的结构化模型。
-- `astop` 在 Node parser 中按 `cli>` 提示符结束，这一点与部分其它语言实现不同。
-- `examples/context.ts` 展示的是 `AbortSignal` 封装思路，而不是 Go `context.Context` 的 API 直接映射。
-- 共享 directive 语义变更时，请先更新 `../directives.md`，再记录 Node 特有差异。
+- Node directive examples now default to real-device execution, while `--fixture` remains available for offline canned responses.
+- Node does not currently include the Python-style automatic serial debug summary and `.mkp-debug/` dump mechanism.
+- `aversion` is now aligned to `uver` / `aver`; the parser still accepts older firmware payloads that expose `app` / `boot`.
+- `ainsp` is now aligned to `seconds` / `milsec` / `width` / `heigh` / `stpos` rather than using `name` / `path` / `size` as its primary response structure.
+- `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` still return plain text on the Node side rather than dedicated structured response models.
+- `astop` in the Node parser currently waits for the `cli>` prompt, which differs from some other language implementations.
+- `examples/context.ts` demonstrates an `AbortSignal` wrapper pattern rather than a direct API mapping of Go `context.Context`.
+- When shared directive meaning changes, update `../directives.md` first and then record the Node-specific differences here.

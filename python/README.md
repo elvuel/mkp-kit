@@ -1,37 +1,37 @@
 # MKP Python
 
-[English](./README.en.md) | 中文 | [共享总览](../README.md) | [共享指令说明](../directives.md) | [Python 指令补充](./directives.md) | [PyPI 发布说明](./PYPI.md)
+English | [中文](./README.zh.md) | [Shared Overview](../README.md) | [Shared Command Reference](../directives.md) | [Python Directive Supplement](./directives.md) | [PyPI Publishing Guide](./PYPI.md)
 
 ---
 
-本文档只维护 `mkp-kit/python/` 的 **Python 语言特有用法与差异**。
+This document only keeps the **Python-specific usage and differences** for `mkp-kit/python/`.
 
-跨语言共享内容统一维护在仓库根目录：
+Cross-language shared content is maintained at the repository root:
 
-- 共享总览：`../README.md`
-- 共享指令说明：`../directives.md`
-- Python 发布说明：`./PYPI.md`
+- Shared overview: `../README.md`
+- Shared command reference: `../directives.md`
+- Python publishing guide: `./PYPI.md`
 
-## 安装
+## Installation
 
-### 从 PyPI 安装
+### Install from PyPI
 
 ```powershell
 pip install mkp-python
 ```
 
-安装完成后，可直接使用发布包内的 console scripts，例如：
+After installation, you can use the packaged console scripts directly, for example:
 
 ```powershell
 mkp --help
 mkp-server --help
 ```
 
-导入模块名为 `mkp_python`。
+The import name is `mkp_python`.
 
-### 本地开发安装
+### Install for Local Development
 
-在 `mkp-kit` monorepo 中，Python 实现位于 `python/` 子目录。
+Within the `mkp-kit` monorepo, the Python implementation lives in the `python/` subdirectory.
 
 ```powershell
 cd D:\projects\mkp-kit\python
@@ -40,12 +40,12 @@ python -m venv .venv
 pip install -e .[dev]
 ```
 
-当前 `pyproject.toml` 要求：
+Current `pyproject.toml` requirements:
 
 - Python `>= 3.12`
-- 主要依赖：`pyserial`、`fastapi`、`uvicorn`、`sqlalchemy`、`PyJWT`、`httpx`、`typer`
+- main dependencies: `pyserial`, `fastapi`, `uvicorn`, `sqlalchemy`, `PyJWT`, `httpx`, `typer`
 
-## 快速开始
+## Quick Start
 
 ```python
 from mkp_python import check_sf_serial_port, device_sn, new_sf_serial_port
@@ -62,35 +62,35 @@ finally:
     sfport.close()
 ```
 
-同步解析前提：
+Synchronous parsing requires:
 
-- 已启动 `start_read_loop()`
+- `start_read_loop()` is running
 - `sfport.sync_output_enabled = True`
 
-## 示例
+## Examples
 
-以下路径与命令均相对于 `mkp-kit/python/`。
+All paths and commands below are relative to `mkp-kit/python/`.
 
-| 示例 | 源码路径 | 运行命令 | 示例行为 |
+| Example | Source path | Run command | Behavior |
 |---|---|---|---|
-| `m10` | `examples/m10.py` | `python -m examples.m10` | 鼠标左平移 `400`，然后再向上移动 `400` |
-| `kpad` | `examples/kpad.py` | `python -m examples.kpad` | 输出 `Hello MKP!`（区分大小写） |
-| `keys` | `examples/keys.py` | `python -m examples.keys` | 演示 helper 层按下、抬起、点击与全释放 |
-| `context` | `examples/context.py` | `python -m examples.context` | 演示 `alog` 超时与手动 `astop` 中断 |
-| `common` | `examples/common.py` | 被其它示例复用 | 提供串口初始化与格式化输出辅助 |
+| `m10` | `examples/m10.py` | `python -m examples.m10` | Moves the mouse left by `400`, then up by `400` |
+| `kpad` | `examples/kpad.py` | `python -m examples.kpad` | Types `Hello MKP!` with correct case |
+| `keys` | `examples/keys.py` | `python -m examples.keys` | Demonstrates helper-level key down, key up, tap, and release-all |
+| `context` | `examples/context.py` | `python -m examples.context` | Demonstrates `alog` timeout handling and manual `astop` interruption |
+| `common` | `examples/common.py` | Reused by other examples | Provides serial initialization and pretty-print helpers |
 
-常见 directive 示例：
+Common directive examples:
 
-| 指令示例 | 源码路径 | 运行命令 | 用途 |
+| Directive examples | Source path | Run command | Purpose |
 |---|---|---|---|
-| `sn` / `aversion` / `alive` | `examples/directives/<name>.py` | `python -m examples.directives.sn` | 查询设备序列号、版本与在线状态 |
-| `list_dir` / `clean_dir` / `delete_file` | `examples/directives/<name>.py` | `python -m examples.directives.list_dir "/eMMC/applog"` | 浏览目录、清理目录、删除文件 |
-| `join` / `wifi_auto` / `ahttpbase` | `examples/directives/<name>.py` | `python -m examples.directives.join <ssid> <password>` | 配置 Wi‑Fi、自动联网与 HTTP 基地址 |
-| `ainsp` / `atime` | `examples/directives/<name>.py` | `python -m examples.directives.atime "/eMMC/applog/spike.log"` | 查看日志信息与时长 |
-| `adumj` / `aget` / `aput` / `ajson2log` | `examples/directives/<name>.py` | `python -m examples.directives.ajson2log "D:\tmp\demo.json" "/eMMC/applog/demo.log"` | 上传、下载与 JSON/日志互转 |
-| `alog` / `astop` | `examples/directives/<name>.py` | `python -m examples.directives.alog "mkpdemo/demo"` | 开始录制与停止录制 |
+| `sn` / `aversion` / `alive` | `examples/directives/<name>.py` | `python -m examples.directives.sn` | Query device serial number, version, and liveness |
+| `list_dir` / `clean_dir` / `delete_file` | `examples/directives/<name>.py` | `python -m examples.directives.list_dir "/eMMC/applog"` | Browse directories, clean directories, and delete files |
+| `join` / `wifi_auto` / `ahttpbase` | `examples/directives/<name>.py` | `python -m examples.directives.join <ssid> <password>` | Configure Wi‑Fi, auto-connect, and HTTP base address |
+| `ainsp` / `atime` | `examples/directives/<name>.py` | `python -m examples.directives.atime "/eMMC/applog/spike.log"` | Inspect log metadata and duration |
+| `adumj` / `aget` / `aput` / `ajson2log` | `examples/directives/<name>.py` | `python -m examples.directives.ajson2log "D:\tmp\demo.json" "/eMMC/applog/demo.log"` | Upload, download, and convert between JSON and MKP logs |
+| `alog` / `astop` | `examples/directives/<name>.py` | `python -m examples.directives.alog "mkpdemo/demo"` | Start and stop device-side recording |
 
-## Python 特有表面
+## Python-Specific Surfaces
 
 ### HTTP Server
 
@@ -102,7 +102,7 @@ $env:MKP_PASSWORD = "admin123"
 python -m mkp_python.server
 ```
 
-主要路由：
+Main routes:
 
 - `GET /health`
 - `POST /api/v1/auth/token`
@@ -130,7 +130,7 @@ mkp cancel
 mkp remove <record_id>
 ```
 
-### 转换工具与文件服务
+### Conversion Tools and File Server
 
 ```powershell
 mkp-converter -f .\sample.log
@@ -140,24 +140,24 @@ mkp-log2json -f .\sample.log -o .\sample.json
 mkp-file-server --root .\file_root --port 8080
 ```
 
-## 仓库结构
+## Repository Layout
 
-以下路径均相对于 `mkp-kit/python/`。
+All paths below are relative to `mkp-kit/python/`.
 
-| 路径 | 说明 |
+| Path | Description |
 |---|---|
-| `src/mkp_python/sdk.py` | 串口对象、directive 发送、基础 helper |
-| `src/mkp_python/parser.py` | parser 注册与解析逻辑 |
-| `src/mkp_python/models.py` | dataclass 返回模型与 option 类型 |
-| `src/mkp_python/controller.py` | 更高层代理与业务能力 |
+| `src/mkp_python/sdk.py` | serial object, directive sending, and core helpers |
+| `src/mkp_python/parser.py` | parser registry and parse logic |
+| `src/mkp_python/models.py` | dataclass response models and option types |
+| `src/mkp_python/controller.py` | higher-level orchestration layer |
 | `src/mkp_python/server.py` | FastAPI HTTP server |
 | `src/mkp_python/cli.py` | Typer CLI |
-| `examples/` | `m10` / `kpad` / directive 示例 |
-| `directives.md` | Python 版 directive 补充说明 |
+| `examples/` | `m10` / `kpad` / directive examples |
+| `directives.md` | Python directive supplement |
 
-## Python 特有注意事项
+## Python-Specific Notes
 
-- 当同步指令超时，或 parser 无法提取结构化结果时，`mkp-python` 会自动写入 `.mkp-debug/`（可由 `MKP_DEBUG_SERIAL_DIR` 覆盖）。
-- 调试文件会包含自动摘要、directive 原文、原始串口输出、待处理缓冲区、最近一次成功同步输出等信息。
-- `send_parsed()` 会先得到 `dict`，高层 helper 再进一步转换为 dataclass 模型。
-- 共享 directive 含义变更时，请优先更新仓库根目录文档，再回到 `python/` 补 Python 特有差异。
+- When a synchronous directive times out, or a parser cannot extract structured output, `mkp-python` writes debug artifacts into `.mkp-debug/` by default (`MKP_DEBUG_SERIAL_DIR` overrides it).
+- Debug files may include an auto summary, the original directive, raw serial output, the pending buffer, and the last successful synchronous output.
+- `send_parsed()` first yields `dict` output where applicable; higher-level helpers then convert it into dataclass models.
+- When shared directive meaning changes, update the root docs first, then record Python-specific differences under `python/`.

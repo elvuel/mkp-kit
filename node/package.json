@@ -36,10 +36,10 @@
   },
   "files": [
     "dist/",
+    "README.zh.md",
     "README.md",
-    "README.en.md",
-    "directives.md",
-    "directives.en.md"
+    "directives.zh.md",
+    "directives.md"
   ],
   "publishConfig": {
     "access": "public"

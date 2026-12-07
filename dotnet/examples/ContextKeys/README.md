@@ -1,11 +1,16 @@
 # ContextKeys Example
 
-此项目提供两个模式：
+[Examples Index](../README.md) | [中文](./README.zh.md)
 
-- keys：连接真实设备，演示 keyDown / keyUp / keyTap
-- context：使用 fake transport，演示基于 CancellationToken 的超时取消与手动取消
+---
 
-`powershell
+This project provides two modes:
+
+- `keys`: connects to a real device and demonstrates `keyDown` / `keyUp` / `keyTap`
+- `context`: uses a fake transport and demonstrates `CancellationToken` based timeout
+  cancellation and manual cancellation
+
+```powershell
 dotnet run --project .\examples\ContextKeys -- keys --port COM5
 dotnet run --project .\examples\ContextKeys -- context
-`
+```

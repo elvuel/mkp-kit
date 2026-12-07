@@ -1,8 +1,12 @@
 # Common Example Helpers
 
-此目录包含 .NET example projects 共享的辅助代码：
+[Examples Index](../README.md) | [中文](./README.zh.md)
 
-- --port / -p 参数解析
-- --help 识别
-- SFSerialPort 初始化
-- JSON / 文本输出格式化
+---
+
+This directory contains helper code shared by the .NET example projects:
+
+- `--port` / `-p` argument parsing
+- `--help` recognition
+- `SFSerialPort` initialization
+- JSON / text output formatting

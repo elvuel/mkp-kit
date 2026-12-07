@@ -5,7 +5,7 @@
 当前仓库状态：
 
 - 包元数据位于 `pyproject.toml`
-- PyPI 长说明来源为 `README.en.md`
+- PyPI 长说明来源为 `README.md`
 - GitHub Actions 工作流位于 `.github/workflows/publish-python.yml`
 - 工作流在 `main` 分支下仅当 `python/` 目录或该 workflow 文件变更时自动执行构建校验
 - 真正的 PyPI 发布仅在手动触发 workflow 时执行
@@ -17,7 +17,7 @@
 - `pyproject.toml` 中的 `version`
 - `pyproject.toml` 中的 `authors`
 - `pyproject.toml` 中的 `project.urls`
-- `README.en.md` 中的英文说明是否适合作为 PyPI 首页展示
+- `README.md` 中的英文说明是否适合作为 PyPI 首页展示
 - 代码和示例是否已完成本次准备发布所需的验证
 
 每次正式发布前，都应递增版本号，避免与 PyPI 上的历史版本冲突。
@@ -135,7 +135,7 @@ py -m twine upload dist/*
 发布完成后，至少检查：
 
 - PyPI 页面中的项目描述是否正确
-- `README.en.md` 是否渲染正常
+- `README.md` 是否渲染正常
 - 包名 `mkp-python` 是否可见
 - console scripts 是否正确生成
 - 在干净环境中能否正常安装并导入
@@ -155,6 +155,6 @@ mkp --help
 - `pyproject.toml` 的 `classifiers`
 - `keywords`
 - `project.urls`
-- `README.en.md` 的首屏说明和示例
+- `README.md` 的首屏说明和示例
 
 如果后续要改成 tag 驱动发布，也可以在当前 workflow 基础上再调整触发条件。

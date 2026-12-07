@@ -1,19 +1,19 @@
 # MKP .NET
 
-[English](./README.en.md) | 中文 | [共享总览](../README.md) | [共享指令说明](../directives.md) | [.NET 指令补充](./directives.md)
+English | [中文](./README.zh.md) | [Shared Overview](../README.md) | [Shared Directives](../directives.md) | [.NET Directive Supplement](./directives.md)
 
 ---
 
-本文档只维护 `mkp-kit/dotnet/` 的 **.NET 语言特有用法与差异**。
+This document only covers **.NET-specific usage and differences** under `mkp-kit/dotnet/`.
 
-跨语言共享内容统一维护在仓库根目录：
+Cross-language shared content lives at the repository root:
 
-- 共享总览：`../README.md`
-- 共享指令说明：`../directives.md`
+- shared overview: `../README.md`
+- shared directives: `../directives.md`
 
-## 安装
+## Installation
 
-在 `mkp-kit` monorepo 中，`.NET` 实现位于 `dotnet/` 子目录。
+Inside the `mkp-kit` monorepo, the `.NET` implementation lives in `dotnet/`.
 
 ```powershell
 cd D:\projects\mkp-kit\dotnet
@@ -21,13 +21,13 @@ dotnet build .\MkpKit.sln -c Debug
 dotnet test .\MkpKit.sln -c Debug --no-build --no-restore
 ```
 
-当前实现约定：
+Current implementation notes:
 
-- 目标框架：`net10.0`，请使用 `.NET 10 SDK`
-- 当前以 monorepo 源码形态维护，还不是独立发布的 NuGet 包
-- 核心项目：`MkpKit`、`MkpKit.Cli`、`MkpKit.Client`、`MkpKit.Server`、`MkpKit.FileServer`、`MkpKit.Converter`
+- target framework: `net10.0`, so use the `.NET 10 SDK`
+- the implementation is currently maintained as monorepo source, not as a separately published NuGet package
+- core projects: `MkpKit`, `MkpKit.Cli`, `MkpKit.Client`, `MkpKit.Server`, `MkpKit.FileServer`, and `MkpKit.Converter`
 
-## 快速开始
+## Quick Start
 
 ```csharp
 using MkpKit.Serial;
@@ -50,37 +50,37 @@ finally
 }
 ```
 
-`.NET` 版使用约定：
+`.NET` usage conventions:
 
-- 查询类 directive 通常直接调用 `SFSerialPort` 的 `*Async()` 方法
-- 输入类 directive 通常直接调用 `Mouse10Async()`、`KeypadAsync()`
-- 更高层输入辅助位于 `MkpKit.Helpers.DeviceHelpers`
-- 组合输入与平滑移动封装位于 `MkpKit.Controller.Controller`
+- query directives usually map directly to `SFSerialPort` `*Async()` methods
+- input directives usually map directly to `Mouse10Async()` and `KeypadAsync()`
+- higher-level input helpers live in `MkpKit.Helpers.DeviceHelpers`
+- composed input flows and smooth movement live in `MkpKit.Controller.Controller`
 
-## 示例
+## Examples
 
-以下路径与命令均相对于 `mkp-kit/dotnet/`。
+All paths and commands below are relative to `mkp-kit/dotnet/`.
 
-| 示例 | 源码路径 | 运行命令 | 示例行为 |
+| Example | Source Path | Run Command | Behavior |
 |---|---|---|---|
-| `m10` | `examples/M10/` | `dotnet run --project .\examples\M10 -- --port COM5` | 演示鼠标左平移 `400`，然后再向上移动 `400` |
-| `kpad` | `examples/Kpad/` | `dotnet run --project .\examples\Kpad -- --port COM5` | 输出 `Hello MKP!` |
-| `keys` | `examples/ContextKeys/` | `dotnet run --project .\examples\ContextKeys -- keys --port COM5` | 演示 `KeyTapAsync`、`KeyDownAsync`、`KeyUpAsync` |
-| `context` | `examples/ContextKeys/` | `dotnet run --project .\examples\ContextKeys -- context` | 演示上下文取消与超时控制 |
-| `common` | `examples/Common/` | 被其它示例复用 | 提供 `--port` 解析、输出辅助与端口初始化 |
+| `m10` | `examples/M10/` | `dotnet run --project .\examples\M10 -- --port COM5` | Moves left `400`, then up `400` |
+| `kpad` | `examples/Kpad/` | `dotnet run --project .\examples\Kpad -- --port COM5` | Types `Hello MKP!` |
+| `keys` | `examples/ContextKeys/` | `dotnet run --project .\examples\ContextKeys -- keys --port COM5` | Demonstrates `KeyTapAsync`, `KeyDownAsync`, and `KeyUpAsync` |
+| `context` | `examples/ContextKeys/` | `dotnet run --project .\examples\ContextKeys -- context` | Demonstrates timeout and manual cancellation flows |
+| `common` | `examples/Common/` | reused by other examples | Provides `--port` parsing, output helpers, and shared setup |
 
-常见 directive 示例：
+Common directive examples:
 
-| 指令示例 | 源码路径 | 运行命令 | 用途 |
+| Directive Example | Source Path | Run Command | Purpose |
 |---|---|---|---|
-| `sn` / `aversion` / `alive` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- sn --port COM5` | 查询设备序列号、版本与在线状态 |
-| `list_dir` / `clean_dir` / `delete_file` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- list_dir /eMMC/applog --port COM5` | 浏览目录、清理目录、删除文件 |
-| `join` / `wifi_auto` / `ahttpbase` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- join <ssid> <password> --port COM5` | 配置 Wi‑Fi、自动联网与 HTTP 基地址 |
-| `ainsp` / `atime` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- atime /eMMC/applog/demo.log --port COM5` | 查看日志信息与时长 |
-| `adumj` / `aget` / `aput` / `ajson2log` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- ajson2log demo.json /eMMC/applog/demo.log --port COM5` | 上传、下载与 JSON/日志互转 |
-| `alog` / `astop` / `acancel` / `aplay` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- aplay demo -1 --port COM5` | 开始录制、停止录制、取消录制与触发回放 |
+| `sn` / `aversion` / `alive` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- sn --port COM5` | Query serial number, version, and heartbeat |
+| `list_dir` / `clean_dir` / `delete_file` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- list_dir /eMMC/applog --port COM5` | Browse directories, clean directories, and delete files |
+| `join` / `wifi_auto` / `ahttpbase` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- join <ssid> <password> --port COM5` | Configure Wi‑Fi and the HTTP base URL |
+| `ainsp` / `atime` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- atime /eMMC/applog/demo.log --port COM5` | Inspect log metadata and duration |
+| `adumj` / `aget` / `aput` / `ajson2log` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- ajson2log demo.json /eMMC/applog/demo.log --port COM5` | Upload, download, and convert JSON/log files |
+| `alog` / `astop` / `acancel` / `aplay` | `examples/Directives/Program.cs` | `dotnet run --project .\examples\Directives -- aplay demo -1 --port COM5` | Start recording, stop, cancel, and trigger replay |
 
-## .NET 特有表面
+## .NET-Specific Surfaces
 
 ### HTTP Server
 
@@ -89,7 +89,7 @@ cd D:\projects\mkp-kit\dotnet
 dotnet run --project .\src\MkpKit.Server -- --config .\server.json
 ```
 
-主要路由：
+Main routes:
 
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/token`
@@ -103,13 +103,13 @@ dotnet run --project .\src\MkpKit.Server -- --config .\server.json
 - `POST /api/v1/directives/aplay/{id}`
 - `POST /api/v1/directives/acancel`
 
-当前 `.NET server` 还提供：
+The current `.NET server` also provides:
 
-- 基于配置文件的 `bind` / `port` / `sfPort` / runtime 参数加载
-- JWT 鉴权与 debug 模式下的可选静音
-- CORS 与 `OPTIONS` 预检
-- 基础 directive 的 HTTP 代理接口
-- macro records 的 JSON 文件持久化，默认 `./.mkp-server-records.json`
+- config-file-driven `bind` / `port` / `sfPort` / runtime loading
+- JWT auth with optional debug-mode bypass behavior
+- CORS and `OPTIONS` preflight handling
+- HTTP proxy routes for baseline directives
+- JSON-file persistence for macro records, defaulting to `./.mkp-server-records.json`
 
 ### HTTP Client
 
@@ -122,7 +122,7 @@ dotnet run --project .\src\MkpKit.Client -- recording --name demo
 dotnet run --project .\src\MkpKit.Client -- stop
 ```
 
-当前 `mkp-dotnet-client` 覆盖：
+`mkp-dotnet-client` currently covers:
 
 - `version`
 - `auth login` / `auth token` / `auth revoke`
@@ -132,12 +132,12 @@ dotnet run --project .\src\MkpKit.Client -- stop
 - `remove`
 - `stop`
 
-配置文件查找顺序：
+Config lookup order:
 
-- 显式 `--config`
-- 环境变量 `MKP_CONFIG_PATH`
-- 当前目录 `client.json`
-- 用户目录 `~/.mkp/client.json`
+- explicit `--config`
+- `MKP_CONFIG_PATH`
+- `client.json` in the current directory
+- `~/.mkp/client.json`
 
 ### CLI
 
@@ -150,13 +150,13 @@ dotnet run --project .\src\MkpKit.Cli -- kpad "Hello MKP!" --port COM5
 dotnet run --project .\src\MkpKit.Cli -- aplay demo --delay -1 --port COM5
 ```
 
-当前 CLI 额外提供：
+The CLI additionally exposes:
 
-- `raw` / `raw-async` 直发 directive
-- `status`、`--json`、`--timeout`、`--mouse-port`、`--keyboard-port`
-- 统一的串口打开、打印与错误返回风格
+- `raw` / `raw-async` for direct directive sending
+- `status`, `--json`, `--timeout`, `--mouse-port`, and `--keyboard-port`
+- a unified serial open / print / error-return flow
 
-### 转换工具与文件服务
+### Converter and File Server
 
 ```powershell
 cd D:\projects\mkp-kit\dotnet
@@ -166,31 +166,31 @@ dotnet run --project .\src\MkpKit.Converter -- -f .\demo.log
 dotnet run --project .\src\MkpKit.Converter -- -f .\demo.json -o .\artifact
 ```
 
-当前 file server 支持：
+The file server currently supports:
 
-- `PUT /<path>` 原始上传
-- `GET /<path>` 文件下载
-- `POST /upload` multipart 上传
-- `GET /list?path=` 目录列举
-- 路径穿越保护与文件名清洗
+- `PUT /<path>` raw upload
+- `GET /<path>` file download
+- `POST /upload` multipart upload
+- `GET /list?path=` directory listing
+- traversal protection and filename sanitization
 
-## 仓库结构
+## Repository Layout
 
-| 路径 | 作用 |
+| Path | Purpose |
 |---|---|
-| `src/MkpKit/` | 核心 SDK、串口 transport、parser、model、helper、controller |
-| `src/MkpKit.Cli/` | 直连设备的 CLI |
-| `src/MkpKit.Client/` | 面向 HTTP server 的 API client |
+| `src/MkpKit/` | core SDK, serial transport, parser, model, helper, and controller |
+| `src/MkpKit.Cli/` | device-direct CLI |
+| `src/MkpKit.Client/` | HTTP API client |
 | `src/MkpKit.Server/` | HTTP server |
 | `src/MkpKit.FileServer/` | file server |
-| `src/MkpKit.Converter/` | `.log <-> .json` 转换工具 |
-| `examples/` | `.NET` 语言级示例 |
-| `tests/` | SDK / CLI / client / server / converter 测试 |
+| `src/MkpKit.Converter/` | `.log <-> .json` converter |
+| `examples/` | `.NET`-specific examples |
+| `tests/` | SDK / CLI / client / server / converter tests |
 
-## .NET 特有注意事项
+## .NET-Specific Notes
 
-- `examples/Directives/` 采用单项目 + 子命令方式，不是像 Go / Python / Rust 那样每条 directive 一个目录
-- `MKPVersion` 模型当前直接承载设备返回的 `app` / `boot` / `hw` 字段；`mkp-dotnet-client version` 输出层会兼容为 `uver` / `aver` 语义
-- `mkp-dotnet-client` 目前是 HTTP API client，不是 direct serial directive client
-- 共享 directive 语义变动，应优先更新根文档 `../directives.md`
+- `examples/Directives/` uses one project with subcommands instead of one directory per directive like Go / Python / Rust
+- `MKPVersion` and `LogInfo` now align to the shared directive semantics for `uver` / `aver` and `seconds` / `milsec` / `width` / `heigh` / `stpos`; compatibility fields remain only as internal fallbacks
+- `mkp-dotnet-client` is currently an HTTP API client, not a direct serial directive client
+- when shared directive semantics change, update `../directives.md` first
 

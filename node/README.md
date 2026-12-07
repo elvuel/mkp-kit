@@ -1,37 +1,37 @@
 # MKP Node.js / TypeScript
 
-[English](./README.en.md) | 中文 | [共享总览](../README.md) | [共享指令说明](../directives.md) | [Node 指令补充](./directives.md) | [npm 发布说明](./NPM.md)
+English | [中文](./README.zh.md) | [Shared Overview](../README.md) | [Shared Command Reference](../directives.md) | [Node Directive Supplement](./directives.md) | [npm Publishing Guide](./NPM.md)
 
 ---
 
-本文档只维护 `mkp-kit/node/` 的 **Node.js / TypeScript 语言特有用法与差异**。
+This document only keeps the **Node.js / TypeScript-specific usage and differences** for `mkp-kit/node/`.
 
-跨语言共享内容统一维护在仓库根目录：
+Cross-language shared content lives in the monorepo root:
 
-- 共享总览：`../README.md`
-- 共享指令说明：`../directives.md`
-- Node 发布说明：`./NPM.md`
+- Shared overview: `../README.md`
+- Shared command reference: `../directives.md`
+- Node publishing guide: `./NPM.md`
 
-## 安装
+## Installation
 
-### 从 npm 安装
+### Install from npm
 
 ```powershell
 npm install @elvuel/mkp-node
 ```
 
-安装完成后，可直接使用本地 bin，例如：
+After installation, you can use the local package bins directly, for example:
 
 ```powershell
 npx mkp --help
 npx mkp-server --help
 ```
 
-导入包名为 `@elvuel/mkp-node`。
+The package import name is `@elvuel/mkp-node`.
 
-### 本地开发安装
+### Install for Local Development
 
-在 `mkp-kit` monorepo 中，Node.js / TypeScript 实现位于 `node/` 子目录。
+Inside the `mkp-kit` monorepo, the Node.js / TypeScript implementation lives under `node/`.
 
 ```powershell
 cd D:\projects\mkp-kit\node
@@ -39,15 +39,15 @@ npm install
 npm run build
 ```
 
-当前 `package.json` 约定：
+Current `package.json` expectations:
 
-- package name：`@elvuel/mkp-node`
-- 发布方式：public scoped package
+- package name: `@elvuel/mkp-node`
+- publish mode: public scoped package
 - Node.js `>= 20`
-- 主要依赖：`serialport`
-- `mkp-server` 的 SQLite 持久化已在 Node.js `24.x` 验证；若运行时没有 `node:sqlite`，可改用 `MKP_DB_DRIVER=memory`
+- main runtime dependency: `serialport`
+- SQLite-backed `mkp-server` persistence has been verified on Node.js `24.x`; if `node:sqlite` is unavailable, use `MKP_DB_DRIVER=memory`
 
-## 快速开始
+## Quick Start
 
 ```ts
 import { checkSFSerialPort, deviceSn, newSFSerialPort } from "@elvuel/mkp-node";
@@ -67,38 +67,38 @@ async function main(): Promise<void> {
 void main();
 ```
 
-同步解析前提：
+Synchronous parsing expectations:
 
-- 已 `open()` 串口
-- 默认通过 `sendParsed()` 等待结构化输出
-- Node 版不需要像 Go / Python 那样显式启动单独的读循环
+- the serial port is already `open()`
+- structured output is normally waited through `sendParsed()`
+- unlike Go / Python, the Node implementation does not require an explicit external read loop
 
-## 示例
+## Examples
 
-以下路径与命令均相对于 `mkp-kit/node/`。
+All paths and commands below are relative to `mkp-kit/node/`.
 
-| 示例 | 源码路径 | 运行命令 | 示例行为 |
+| Example | Source path | Run command | Behavior |
 |---|---|---|---|
-| `m10` | `examples/m10.ts` | `npm run example:m10` | 演示鼠标左平移 `400`，然后再向上移动 `400`（dry-run） |
-| `kpad` | `examples/kpad.ts` | `npm run example:kpad` | 输出 `Hello MKP!`（区分大小写，dry-run） |
-| `keys` | `examples/keys.ts` | `npm run example:keys` | 演示 `keyTap`、`keyDown`、`keyUp` 与 `keyPresses` |
-| `context` | `examples/context.ts` | `npm run example:context` | 演示基于 `AbortSignal` 的超时取消与手动取消 |
-| `m10_device` | `examples/m10_device.ts` | `npm run example:m10:device` | 连接真实设备执行 `m10` |
-| `kpad_device` | `examples/kpad_device.ts` | `npm run example:kpad:device` | 连接真实设备执行 `kpad` |
-| `common` | `examples/common.ts` | 被其它示例复用 | 提供 fixture transport、example 参数解析、端口解析与输出辅助 |
+| `m10` | `examples/m10.ts` | `npm run example:m10` | Demonstrates moving left `400` and then up `400` in dry-run mode |
+| `kpad` | `examples/kpad.ts` | `npm run example:kpad` | Prints `Hello MKP!` with case preserved in dry-run mode |
+| `keys` | `examples/keys.ts` | `npm run example:keys` | Demonstrates `keyTap`, `keyDown`, `keyUp`, and `keyPresses` |
+| `context` | `examples/context.ts` | `npm run example:context` | Demonstrates timeout cancelation and manual cancelation with `AbortSignal` |
+| `m10_device` | `examples/m10_device.ts` | `npm run example:m10:device` | Runs `m10` against a real device |
+| `kpad_device` | `examples/kpad_device.ts` | `npm run example:kpad:device` | Runs `kpad` against a real device |
+| `common` | `examples/common.ts` | Reused by other examples | Provides fixture transport, example-arg parsing, port resolution, and output helpers |
 
-常见 directive 示例：
+Common directive examples:
 
-| 指令示例 | 源码路径 | 运行命令 | 用途 |
+| Directive examples | Source path | Run command | Purpose |
 |---|---|---|---|
-| `sn` / `aversion` / `alive` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/sn.js --help` | 查询设备序列号、版本与在线状态，并支持统一帮助输出 |
-| `list_dir` / `clean_dir` / `delete_file` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/list_dir.js /eMMC/applog` | 浏览目录、清理目录、删除文件 |
-| `join` / `wifi_auto` / `ahttpbase` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/join.js <ssid> <password>` | 配置 Wi‑Fi、自动联网与 HTTP 基地址 |
-| `ainsp` / `atime` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/atime.js /eMMC/applog/spike.log` | 查看日志信息与时长；其中 `atime` 输出 `seconds` / `milsec`，`ainsp` 输出 `seconds` / `milsec` / `width` / `heigh` / `stpos` |
-| `adumj` / `aget` / `aput` / `ajson2log` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/ajson2log.js D:\tmp\demo.json /eMMC/applog/demo.log` | 上传、下载与 JSON/日志互转 |
-| `alog` / `astop` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/alog.js mkpdemo/demo` | 开始录制与停止录制 |
+| `sn` / `aversion` / `alive` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/sn.js --help` | Query device serial number, version, and liveness, with shared help output |
+| `list_dir` / `clean_dir` / `delete_file` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/list_dir.js /eMMC/applog` | Browse directories, clean directories, and delete files |
+| `join` / `wifi_auto` / `ahttpbase` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/join.js <ssid> <password>` | Configure Wi‑Fi, auto-connect, and the HTTP base address |
+| `ainsp` / `atime` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/atime.js /eMMC/applog/spike.log` | Read log metadata and duration; `atime` returns `seconds` / `milsec`, and `ainsp` returns `seconds` / `milsec` / `width` / `heigh` / `stpos` |
+| `adumj` / `aget` / `aput` / `ajson2log` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/ajson2log.js D:\tmp\demo.json /eMMC/applog/demo.log` | Upload, download, and convert between JSON and MKP logs |
+| `alog` / `astop` | `examples/directives/<name>.ts` | `npm run build && node dist/examples/directives/alog.js mkpdemo/demo` | Start and stop recording |
 
-## Node 特有表面
+## Node-Specific Surface Area
 
 ### HTTP Server
 
@@ -112,7 +112,7 @@ $env:MKP_PASSWORD = "admin123"
 node .\dist\src\bin\mkp-server.js --config .\server.json
 ```
 
-主要路由：
+Primary routes:
 
 - `GET /health`
 - `POST /api/v1/auth/token`
@@ -126,12 +126,12 @@ node .\dist\src\bin\mkp-server.js --config .\server.json
 - `POST /api/v1/directives/aplay/:id`
 - `POST /api/v1/directives/acancel`
 
-当前 Node server 还额外支持：
+The current Node server also adds:
 
-- 基于 HMAC SHA256 的 JWT token
-- 基于 `server.json` / `MKP_CONFIG_PATH` 的配置文件加载
-- CORS 与 `OPTIONS` 预检
-- `sqlite` / `sqlite3` / `memory` 三种 records driver
+- HMAC SHA256 JWT auth tokens
+- `server.json` / `MKP_CONFIG_PATH` config loading
+- CORS plus `OPTIONS` preflight handling
+- `sqlite` / `sqlite3` / `memory` record drivers
 
 ### HTTP Client
 
@@ -146,7 +146,7 @@ node .\dist\src\bin\mkp-client.js remove --id 1
 node .\dist\src\bin\mkp-client.js version
 ```
 
-`mkp-client` 支持本地配置文件、token 缓存、自动复用与版本缓存。
+`mkp-client` supports a local config file, token caching, token reuse, and version caching.
 
 ### CLI
 
@@ -158,7 +158,7 @@ node .\dist\src\bin\mkp.js kpad --text "Hello MKP!"
 node .\dist\src\bin\mkp.js raw sn
 ```
 
-### 转换工具与文件服务
+### Converter and File Server
 
 ```powershell
 node .\dist\src\bin\converter.js -f .\sample.log
@@ -168,34 +168,34 @@ node .\dist\src\bin\log2json.js -f .\sample.log -o .\sample.json
 node .\dist\src\bin\file-server.js -p 8080 -r .\file_root
 ```
 
-## 仓库结构
+## Repository Layout
 
-以下路径均相对于 `mkp-kit/node/`。
+All paths below are relative to `mkp-kit/node/`.
 
-| 路径 | 说明 |
+| Path | Description |
 |---|---|
-| `package.json` | Node package 声明、bin 入口与 scripts |
-| `src/sdk.ts` | 串口对象、directive 发送与基础 helper |
-| `src/parser.ts` | parser 注册与解析逻辑 |
-| `src/models.ts` | 返回接口与 option 类型 |
-| `src/helper.ts` | 键盘 / 鼠标便捷 helper |
-| `src/controller.ts` | 更高层代理与业务能力 |
-| `src/cli.ts` | `mkp` 串口 CLI |
+| `package.json` | Node package manifest, bin entrypoints, and scripts |
+| `src/sdk.ts` | serial-port object, directive sending, and basic helpers |
+| `src/parser.ts` | parser registration and output parsing logic |
+| `src/models.ts` | result interfaces and option types |
+| `src/helper.ts` | keyboard / mouse helper functions |
+| `src/controller.ts` | higher-level orchestration and business helpers |
+| `src/cli.ts` | `mkp` serial CLI |
 | `src/client.ts` | `mkp-client` HTTP client CLI |
-| `src/server.ts` | HTTP server 主实现 |
-| `src/server_config.ts` | `server.json` 与 `--config` 解析 |
-| `src/converter.ts` | `.log` / `.json` 转换 |
-| `src/file_server.ts` | 文件服务 |
-| `examples/` | `m10` / `kpad` / `keys` / `context` / directive 示例 |
-| `directives.md` | Node 版 directive 补充说明 |
+| `src/server.ts` | main HTTP server implementation |
+| `src/server_config.ts` | `server.json` and `--config` parsing |
+| `src/converter.ts` | `.log` / `.json` conversion |
+| `src/file_server.ts` | file server |
+| `examples/` | `m10` / `kpad` / `keys` / `context` / directive examples |
+| `directives.md` | Node directive supplement |
 
-## Node 特有注意事项
+## Node-Specific Notes
 
-- `examples/directives/*` 当前默认连接真实设备；如需离线演示 parser，可显式追加 `--fixture` 使用桩响应。
-- `examples/m10.ts` 与 `examples/kpad.ts` 默认使用 `DryRunTransport`；directive 示例则默认连接真实设备，并支持 `MKP_SERIAL_PORT` / `--port COMx` 指定串口。
-- `examples/context.ts` 展示的是 Node 侧基于 `AbortSignal` 的取消封装，不是 Go `context.Context` 的一比一 API 对齐。
-- `aversion` 当前按 Go 语义输出 `uver` / `aver`；parser 仍兼容旧固件可能返回的 `app` / `boot` 字段。
-- `ainsp` 当前按 Go 语义输出 `seconds` / `milsec` / `width` / `heigh` / `stpos`，不再以 `name` / `path` / `size` 作为主返回结构。
-- 当前 `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` 仍以文本返回为主，尚未像部分其它语言一样补齐专门返回模型。
-- 当前 `mkp-server` 仅支持 `sqlite` / `sqlite3` / `memory`；Go 侧 MySQL / PostgreSQL driver parity 仍可后续补齐。
-- 共享 directive 含义变更时，请优先更新仓库根目录文档，再回到 `node/` 补 Node 特有差异。
+- `examples/directives/*` now default to a real device; for offline parser demos, explicitly add `--fixture` to use canned responses.
+- `examples/m10.ts` and `examples/kpad.ts` use `DryRunTransport` by default; directive examples use a real device by default and support `MKP_SERIAL_PORT` / `--port COMx` for port selection.
+- `examples/context.ts` demonstrates a Node-side cancellation wrapper based on `AbortSignal`; it is not a one-to-one API match for Go `context.Context`.
+- `aversion` now follows the Go-aligned `uver` / `aver` shape; the parser still accepts older firmware payloads that expose `app` / `boot`.
+- `ainsp` now follows the Go-aligned `seconds` / `milsec` / `width` / `heigh` / `stpos` shape rather than treating `name` / `path` / `size` as its primary response structure.
+- `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` still return plain text in Node, instead of dedicated response models used in some other language implementations.
+- `mkp-server` currently supports only `sqlite`, `sqlite3`, and `memory`; MySQL / PostgreSQL driver parity with Go can be added later.
+- When shared directive meaning changes, update the monorepo root docs first, then record the Node-specific differences under `node/`.
