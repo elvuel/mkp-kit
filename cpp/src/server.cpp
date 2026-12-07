@@ -116,11 +116,15 @@ bool token_valid(const ServerSettings &settings, const std::string &token) {
   return base64url_encode(hmac_sha256(settings.jwt_secret, body)) == signature;
 }
 
+// Twenty hex characters: this id names the recording file the device writes, and go (xid) plus the
+// python / rust / node ports all use a 20-character id, so the file names line up across ports.
 std::string random_id() {
   std::mt19937_64 rng(std::random_device{}());
   std::uniform_int_distribution<unsigned long long> dist;
   std::ostringstream out;
-  out << std::hex << dist(rng);
+  out << std::hex << std::setw(8) << std::setfill('0') << static_cast<unsigned int>(dist(rng))
+      << std::hex << std::setw(8) << std::setfill('0') << static_cast<unsigned int>(dist(rng))
+      << std::hex << std::setw(4) << std::setfill('0') << static_cast<unsigned int>(dist(rng));
   return out.str();
 }
 
@@ -583,8 +587,12 @@ int run_server(const std::vector<std::string> &argv) {
     // the device as --stposx / --stposy, so a host without a cursor binding records the same macro.
     move_cursor(start_x, start_y);
 
+    // The device-side file is named after the session id, not after log_name, which is only the
+    // human label stored with the record. Same rule as go / python / rust: it keeps the path the
+    // device writes identical to session.mkp_path, so the atime below and a later aplay resolve to
+    // the recording instead of asking for a file that was never created.
     try {
-      alog(sfport, log_name, LogOption{width, height, start_x, start_y}, settings.sync_directive_timeout_ms);
+      alog(sfport, alog_id, LogOption{width, height, start_x, start_y}, settings.sync_directive_timeout_ms);
     } catch (const std::exception &exc) {
       alog_state.abort(alog_id);
       res.status = 500;
