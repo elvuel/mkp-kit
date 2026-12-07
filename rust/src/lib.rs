@@ -27,6 +27,6 @@ pub use sdk::{
     alog, astop, atime, aupload_to_mkp, aversion, cancel, check_sf_serial_port, clean_dir,
     compose_log_directory, compose_log_fullpath, delete_file, device_sn, join, key_down,
     key_presses, key_tap, key_up, keypad_release, keypad_release_all, list_dir, mouse_release_all,
-    new_sf_serial_port, start_record, stop_record, wifi_auto,
+    move_cursor, new_sf_serial_port, start_record, stop_record, wifi_auto,
 };
 pub use server::{Settings, create_app, load_settings, run_server};

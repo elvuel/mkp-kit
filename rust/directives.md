@@ -125,4 +125,8 @@ Rust registers parsers in `src/parser.rs`.
 - Rust helper naming is slightly more idiomatic in a few places, for example `ainsp -> ainspect()`.
 - `aget` / `aput` map to `aupload_to_mkp()` / `adownload_from_mkp()`.
 - `Controller::mouse_move()` / `mouse_move_offsets()` currently use lightweight segmented replay rather than the full trajectory simulator from `mkp-go`.
+- The HTTP `aplay` handler repositions the host cursor to the record start point, but only through
+  `move_cursor()`: it binds `SetCursorPos` from `user32` on Windows and is a no-op on every other platform.
+  A failed move never fails the replay. The `alog`-time positioning step that Go and Python perform is
+  missing; see `../docs/parity-exceptions.md`.
 - Update `../directives.md` first when shared directive meaning changes, then record Rust-specific differences under `rust/`.

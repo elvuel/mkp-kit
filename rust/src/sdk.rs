@@ -1006,6 +1006,33 @@ pub fn keypad_release_all(sfport: &mut SFSerialPort, opt: Option<KpadOption>) ->
     Ok(())
 }
 
+#[cfg(windows)]
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn SetCursorPos(x: i32, y: i32) -> i32;
+}
+
+/// Best-effort host-cursor reposition used by the server around `aplay`.
+///
+/// This is an operator convenience, not a device-visible contract: the recorded
+/// start point is already sent to the device by `alog --stposx` / `--stposy`.
+/// Windows calls `SetCursorPos` and ignores whether it succeeded; every other
+/// platform is a no-op, matching the C++ and Python ports.
+pub fn move_cursor(x: i32, y: i32) {
+    #[cfg(windows)]
+    {
+        // SAFETY: `SetCursorPos` takes two coordinates and only moves the host
+        // cursor. A FALSE return is intentionally ignored (best-effort).
+        unsafe {
+            SetCursorPos(x, y);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (x, y);
+    }
+}
+
 pub fn mouse_release_all(sfport: &mut SFSerialPort, opt: Option<M10Option>) -> Result<()> {
     let mut release_opt = M10Option::default().set_button(0);
     if let Some(opt) = opt {

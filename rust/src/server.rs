@@ -204,7 +204,8 @@ impl ServerOps for RealServerOps {
             .expect("controller mutex poisoned")
             .compose_log_fullpath(log_path)
     }
-    fn move_cursor(&self, _x: i32, _y: i32) -> Result<()> {
+    fn move_cursor(&self, x: i32, y: i32) -> Result<()> {
+        crate::sdk::move_cursor(x, y);
         Ok(())
     }
     fn alog(&self, log_name: &str, opt: LogOption, timeout: Duration) -> Result<String> {
@@ -1070,6 +1071,7 @@ mod tests {
         atime: LogLength,
         replay_starts: Mutex<Vec<String>>,
         deleted_files: Mutex<Vec<String>>,
+        move_cursor_calls: Mutex<Vec<(i32, i32)>>,
     }
 
     impl MockOps {
@@ -1099,6 +1101,7 @@ mod tests {
                 },
                 replay_starts: Mutex::new(Vec::new()),
                 deleted_files: Mutex::new(Vec::new()),
+                move_cursor_calls: Mutex::new(Vec::new()),
             }
         }
     }
@@ -1120,7 +1123,11 @@ mod tests {
         fn compose_log_fullpath(&self, log_path: &str) -> String {
             crate::sdk::compose_log_fullpath(log_path)
         }
-        fn move_cursor(&self, _x: i32, _y: i32) -> Result<()> {
+        fn move_cursor(&self, x: i32, y: i32) -> Result<()> {
+            self.move_cursor_calls
+                .lock()
+                .expect("move_cursor mutex poisoned")
+                .push((x, y));
             Ok(())
         }
         fn alog(&self, _log_name: &str, _opt: LogOption, _timeout: Duration) -> Result<String> {
@@ -1310,6 +1317,14 @@ mod tests {
                 .expect("replay starts mutex poisoned")
                 .len(),
             1
+        );
+        // `aplay` asks the host to reposition the cursor at the record start point.
+        assert_eq!(
+            *mock
+                .move_cursor_calls
+                .lock()
+                .expect("move_cursor mutex poisoned"),
+            vec![(10, 20)]
         );
     }
 }
