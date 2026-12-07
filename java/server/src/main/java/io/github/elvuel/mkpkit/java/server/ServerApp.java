@@ -182,11 +182,16 @@ public final class ServerApp implements AutoCloseable {
 
     private HttpResponse handleHealth() throws IOException {
         Models.SerialPortStatus serial = sfport.snapshotStatus();
-        boolean ready = serial.portOpen() && serial.transportConfigured();
+        // The record store is built in the constructor and the server does not start without it, so
+        // this mirrors the constant rust reports rather than the pointer test go uses. The key
+        // itself is part of the canonical /health body every other port answers with.
+        boolean dbReady = recordStore != null;
+        boolean ready = serial.portOpen() && serial.transportConfigured() && dbReady;
         return json(200, Map.of(
             "ok", true,
             "status", ready ? "up" : "degraded",
             "ready", ready,
+            "db_ready", dbReady,
             "serial", serial,
             "alog", snapshotAlogState(),
             "replay", snapshotReplayState()
@@ -439,13 +444,20 @@ public final class ServerApp implements AutoCloseable {
         return String.join(" ", args);
     }
 
+    /**
+     * Recording session as the canonical /health body exposes it: {running, started, current_id},
+     * the same three keys go (api.go:900-908), node (server.ts:749-755) and cpp report.
+     *
+     * This used to answer {running, id, name, mkp_path, started_at}, so a client polling one endpoint
+     * for "is a recording running and under which id" had to special-case java, and it had no way to
+     * see the started gate at all. The removed fields stay available through
+     * GET /api/v1/directives/list and GET /api/v1/directives/records/:id.
+     */
     private Map<String, Object> snapshotAlogState() {
         return Map.of(
             "running", alogRunning,
-            "id", currentAlogId,
-            "name", currentAlogName,
-            "mkp_path", currentAlogPath,
-            "started_at", alogStartedAt == null ? "" : alogStartedAt.toString()
+            "started", alogStarted,
+            "current_id", currentAlogId
         );
     }
 
