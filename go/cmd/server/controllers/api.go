@@ -718,11 +718,18 @@ func (a *API) handleAplay(c *gin.Context) {
 		return
 	}
 
-	if record.StartPointX >= 0 && record.StartPointY >= 0 {
-		robotgo.Move(record.StartPointX, record.StartPointY)
-	} else {
-		robotgo.Move(0, 0)
+	// Clamp each axis on its own: one out-of-range coordinate must not discard
+	// the other. handleAlog normalizes the stored coordinates to >= 0, so this is
+	// defensive and only matters for a hand-seeded or legacy record.
+	startPointX := record.StartPointX
+	startPointY := record.StartPointY
+	if startPointX < 0 {
+		startPointX = 0
 	}
+	if startPointY < 0 {
+		startPointY = 0
+	}
+	robotgo.Move(startPointX, startPointY)
 
 	serialCtx, serialCancel := a.newAsyncDirectiveContext(c.Request.Context())
 	defer serialCancel()

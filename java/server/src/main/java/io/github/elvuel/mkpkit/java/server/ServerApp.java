@@ -223,8 +223,11 @@ public final class ServerApp implements AutoCloseable {
         currentAlogPath = SFSerialPort.composeLogFullpath(logName);
         currentWidth = body.path("width").asInt(0);
         currentHeight = body.path("height").asInt(0);
-        currentStartX = body.path("stposx").asInt(0);
-        currentStartY = body.path("stposy").asInt(0);
+        // Negative or omitted start coordinates normalize to 0 before they reach the
+        // device command or the record store, matching the other ports. A stored
+        // start_point_x / start_point_y is always >= 0.
+        currentStartX = Math.max(body.path("stposx").asInt(0), 0);
+        currentStartY = Math.max(body.path("stposy").asInt(0), 0);
         currentOs = body.path("os").asText("unknown");
         alogStartedAt = Instant.now();
         alogRunning = true;
