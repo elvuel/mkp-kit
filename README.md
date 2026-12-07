@@ -2,6 +2,18 @@
 
 中文 | [English](./README.en.md) | [共享指令说明](./directives.md)
 
+[![PyPI](https://img.shields.io/pypi/v/mkp-python?logo=pypi&logoColor=white&color=3775A9)](https://pypi.org/project/mkp-python/)
+[![npm](https://img.shields.io/npm/v/%40elvuel%2Fmkp-node?logo=npm&logoColor=white&color=CB3837)](https://www.npmjs.com/package/@elvuel/mkp-node)
+[![Last commit](https://img.shields.io/github/last-commit/elvuel/mkp-kit?color=4c1)](https://github.com/elvuel/mkp-kit/commits/main/)
+
+![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=FFD43B)
+![Rust](https://img.shields.io/badge/Rust-Edition%202024-CE420C?logo=rust&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
+![C++](https://img.shields.io/badge/C%2B%2B-C%2B%2B17-00599C?logo=cplusplus&logoColor=white)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-007396?logo=openjdk&logoColor=white)
+
 ---
 
 `mkp-kit` 是 MKP 设备 SDK 的 monorepo，统一维护 Go、Python、Rust、Node.js、C++、.NET、Java 七个语言实现。
