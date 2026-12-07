@@ -137,12 +137,47 @@
 - converter：`src/MkpKit.Converter/`
 - examples：`examples/`
 
+### alog / astop 会话语义
+
+`src/MkpKit.Server/ServerApp.cs` 实现 `../directives.zh.md` 描述的录制会话契约：
+
+- `POST /api/v1/directives/alog` 只做一次归一化。`stposx` / `stposy` 裁剪为 `0`；当 `width` 或 `height` 缺失
+  或非正数时，两根轴一起替换为 `FallbackScreenWidth` x `FallbackScreenHeight`（`1920x1080`），因此入库记录绝不会
+  出现 `0x0` 屏幕。
+- 会话 id 是 `Guid.NewGuid().ToString("N")` 截取的 20 位十六进制串，且 `AlogSession.MkpPath` 等于
+  `SFSerialPort.ComposeLogFullpath(id)`。因此响应里的 id、随记录写入的 `mkp_path` 与 `astop` 发起的 `atime`
+  查询指向同一个文件。`log_name` 只是随记录保存的人类可读标签。
+- `os` 取自 `ServerApp.HostOs()`，把平台判断折叠进共享词表：`windows`、`linux`、`darwin`，其余为 `unknown`。
+  请求体无法设置该值。
+- `ServerApiState.TryStartAlog` 在指令下发前占住会话，`MarkAlogStarted` 只在 `ALogAsync` 返回后才标记已启动。
+  抛出异常时执行 `ResetAlog` 并返回 `500 {"ok": false, "error": ...}`，一次失败的启动不会让端口永久回答
+  `409`。`astop` 只持久化已启动的会话，否则返回 `persist_error: "alog session was not fully started"`，与其他
+  语言端一致。
+- `GET /health` 在 `alog` 字段下以 `{running, started, current_id}` 镜像该会话，回答 `db_ready`，并按
+  `port_open && transport_configured && db_ready` 计算 `ready`。其 `replay` 子结构使用规范键名，但始终输出
+  `retry_after_seconds`（无回放阻塞时为 `null`），而其它语言端会直接省略该键；详见 `../docs/parity-exceptions.md`。
+- 参数尾部只在 `LogOption.CliArgs` 一处拼装，因此 CLI、helper 与 HTTP server 不会把同一次录制写成不同样子。
+
 ## 已知差异
 
 - `examples/Directives/` 使用单项目 + 子命令方式，而不是一条 directive 一个目录
 - `mkp-dotnet-client` 当前面向 HTTP server API，不直接代理 raw serial directive
 - `MKPVersion` 模型保存的是设备原始 `app` / `boot` / `hw` 字段；client 的 `version` 展示层会兼容 Go 风格的 `uver` / `aver`
 - replay records 当前持久化为 JSON 文件，而不是 SQLite / 其它数据库
+- 请求省略某根轴或传入非正数时，`screen_width` / `screen_height` 成对回落到常量 `1920x1080`。.NET 在此没有显示
+  绑定，因此与 Rust、C++、Node、Java 一样存常量；Go 与 Python 询问桌面。见 `../docs/parity-exceptions.md` 的屏幕
+  尺寸条目。
+- .NET 下发的 `alog` 设备指令把几何量写作 `--w` / `--h`，而 Go、Python、Rust 写作 `--width` / `--heigh`，
+  C++、Node、Java 写作 `--width` / `--height`。`--stposx` / `--stposy` 现已与所有语言端一致：本端此前下发
+  `--stx` / `--sty`，既没有其他语言端下发，也没有固件文档支持，因此在 .NET 侧选择的起点实际上从未到达设备。
+  几何量拼写分歧登记在 `../docs/parity-exceptions.md`，不在此处臆断。
+- `alog` 设备指令携带裸录制 id，而 C++、Node、Java 携带拼装后的 `/eMMC/applog/<id>.log`。`mkp_path` 始终是
+  拼装路径，因此入库数据一致，只有指令文本不同。见 `../docs/parity-exceptions.md` 的文件命名条目。
+- `GET /health` 返回规范的顶层响应体（`ok`、`status`、`ready`、`db_ready`、`serial`、`alog`、`replay`），但其中
+  `serial` 对象只有 `name`、`port_open`、`sync_output_timeout_ms`、`transport_configured` 四个字段，因为 .NET
+  transport 没有可上报的后台读循环。这与 C++、Node、Java 返回的四键快照一致；详见 `../docs/parity-exceptions.md`。
+- `GET /healthz` 由另一个处理函数应答，返回 `{status, language, stage, service}` 而不是 `GET /health` 的响应体。
+  该别名及其待定问题登记在 `../docs/parity-exceptions.md`。
 
 ## 注意事项
 

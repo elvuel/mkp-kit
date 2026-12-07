@@ -113,7 +113,12 @@ For serial troubleshooting, prefer this order:
   a device or transport failure releases the session and answers `500`, and a second concurrent `alog`
   answers `409`. `astop` answers `{ok, directive, id, status: "stopped"}` plus `persisted` with
   `macro_record_id` or `persist_error`, or `{ok, directive, status: "The stop command has been sent."}`
-  when no session was active.
+  when no session was active. The `id` is 20 hex characters and doubles as the name of the file the
+  device writes: `session.mkp_path` is `compose_log_fullpath(id)`, so the `atime` read performed by
+  `astop` and a later `aplay` resolve the recording instead of a file that was never created.
+  `log_name` is only the human label stored with the record. `screen_width` / `screen_height` fall
+  back to the constant `1920x1080` as a pair when either axis is omitted or non-positive, and `os`
+  comes from `host_os()`.
 - CLI: `src/cli.cpp`
 - file server: `src/file_server.cpp`
 - converter: `src/converter.cpp` and `src/bin/*.cpp`

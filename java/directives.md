@@ -130,6 +130,28 @@ Java registers parsers in `core/src/main/java/io/github/elvuel/mkpkit/java/Direc
 - `converter/`: `mkpkit-java-converter`
 - `core/`: `SFSerialPort`, `DirectiveParsing`, `Models`, `Controller`, and `DeviceHelpers`
 
+### alog / astop session rules
+
+`server/`: `ServerApp` implements the recording-session contract described in `../directives.md`:
+
+- `handleAlog` normalizes the request once. `stposx` / `stposy` clamp to `0`, and when either
+  `width` or `height` is absent or non-positive both axes are replaced together by
+  `FALLBACK_SCREEN_WIDTH` x `FALLBACK_SCREEN_HEIGHT` (`1920x1080`), so a stored record never holds
+  a `0x0` screen.
+- The session id is a 20-hex-character token, and it is the device-side file name:
+  `currentAlogPath = composeLogFullpath(currentAlogId)`. The id in the response, the `alog`
+  command, the stored `mkp_path`, and the `atime` query issued by `astop` therefore name the same
+  file. `log_name` is only the human label stored with the record.
+- `os` comes from `ServerApp.hostOs()`, which folds the free-form `os.name` system property into
+  the shared vocabulary: `windows`, `linux`, `darwin`, otherwise `unknown`. The request body
+  cannot set it.
+- `alogStarted` turns on only after `startRecording` returns. A throw runs `releaseAlogSession`
+  and answers `500 {"ok": false, "error": ...}`, so one failed start cannot leave the port
+  answering `409` forever. `astop` persists a started session only; otherwise it reports
+  `persist_error: "alog session was not fully started"`, matching the other ports.
+- `GET /health` mirrors the session under `alog` as `{running, started, current_id}` and carries
+  `db_ready`, which is what the other ports answer.
+
 ## Known Differences
 
 - Java directive examples default to real-device execution; there is currently no Node-style `--fixture` offline canned-response mode.
@@ -137,4 +159,27 @@ Java registers parsers in `core/src/main/java/io/github/elvuel/mkpkit/java/Direc
 - `aversion` is now aligned to `uver` / `aver`; the parser still accepts older firmware payloads that expose `app` / `boot`.
 - `ainsp` is now aligned to `seconds` / `milsec` / `width` / `heigh` / `stpos` rather than using `name` / `path` / `size` as its primary response structure.
 - `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` still return plain text rather than more specialized structured response models.
+- `screen_width` / `screen_height` come from the constant `1920x1080` when the request omits an axis
+  or sends a non-positive one. Asking the desktop from the JVM needs `java.awt.Toolkit`, which throws
+  in headless mode, so Java stores the same constant as Rust, C++, Node, and .NET. Go and Python ask
+  the desktop instead; see the screen-size entry in `../docs/parity-exceptions.md`.
+- The `alog` device command Java sends uses `--width` / `--height` / `--stposx` / `--stposy`. Go,
+  Python, and Rust send `--heigh` for the second axis and .NET sends `--w` / `--h`. Java also sends
+  the composed `/eMMC/applog/<id>.log` path while Go, Python, Rust, and .NET send the bare `id`.
+  Neither split is decided here; both are tracked in `../docs/parity-exceptions.md`.
+- `POST /api/v1/directives/alog` ignores an `os` field in the request body. It used to be stored
+  verbatim, which made the column describe the client instead of the machine that recorded the macro.
+- `GET /health` reports the recording session as `{running, started, current_id}` and answers
+  `db_ready`. It previously answered `{running, id, name, mkp_path, started_at}` with no `db_ready`;
+  the removed fields stay available through `list` and `records/:id`. The `replay` sub-object answers
+  `{running, id, estimated_done_at, release_after}` instead of the canonical six keys, and that split is
+  registered in `../docs/parity-exceptions.md`.
+- `GET /healthz` is accepted as a second path and returns exactly the body `GET /health` returns, because one
+  condition matches both. It is a convenience liveness alias and is not part of the canonical endpoint
+  set; see `../docs/parity-exceptions.md`.
+- `GET /health` reports the `serial` snapshot as four keys: `name`, `port_open`,
+  `sync_output_timeout_ms`, `transport_configured`. `@JsonProperty` on `Models.SerialPortStatus` fixes the
+  wire spelling to snake_case while the record components keep their camelCase names. Java has no
+  background read loop to report, so the rest of the baseline keys stay absent: this is the same subset
+  C++, Node, and .NET answer with; see `../docs/parity-exceptions.md`.
 - When shared directive meaning changes, update `../directives.md` first and then record the Java-specific differences here.

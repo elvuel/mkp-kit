@@ -163,6 +163,8 @@ $env:MKP_PASSWORD = "admin123"
 .\gradlew.bat :converter:run --args="-f .\demo.json -o .\artifact\out"
 ```
 
+file server 只回答 `GET /healthz`（`{status, service, version, file_root}`）。与 `:server` 不同，它没有 `GET /health`，因此指向 `/health` 的探针在这里会得到 `404`。
+
 更多 converter 说明见：`java/converter/README.zh.md`
 
 ## 仓库结构

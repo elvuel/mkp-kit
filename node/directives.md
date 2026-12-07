@@ -127,6 +127,31 @@ Node registers parsers in `src/parser.ts`.
 - `src/server_config.ts`: `server.json` / `--config` parsing
 - `src/bin/`: `mkp`, `mkp-client`, `mkp-server`, `converter`, `log2json`, `json2log`, `file-server`
 
+### alog / astop session rules
+
+`src/server.ts` implements the recording-session contract described in `../directives.md`:
+
+- `APIState.beginAlogSession` normalizes the request once: `stposx` / `stposy` clamp to `0`, and when
+  either `width` or `height` is absent or non-positive both axes become
+  `FALLBACK_SCREEN_WIDTH` x `FALLBACK_SCREEN_HEIGHT` (`1920x1080`), so a stored record never holds a
+  `0x0` screen.
+- The session id fixes the device-side file: `composeLogFullpath(session.unique_id)` is the
+  `/eMMC/applog/<id>.log` the device writes. `handleAlog` passes `buildAlogArgs(session.unique_id, ...)`
+  to `ServerPort.startRecording`, and that helper composes the path itself, so the id in the response,
+  the `alog` command, the stored `mkp_path`, and the `atime` query issued by `astop` all name the same
+  file. `log_name` is only the human label stored with the record. Go, Python, Rust, and .NET send the
+  bare id instead of the composed path; the split is registered in `../docs/parity-exceptions.md`.
+- `os` comes from `hostOs()`, which maps `process.platform` onto the shared vocabulary: `win32` and
+  `cygwin` become `windows`, `darwin` and `linux` pass through, anything else becomes `unknown`. The
+  request body cannot set it.
+- The session is claimed before the directive leaves and marked started only after `startRecording`
+  resolves (`markAlogStarted`). A rejection runs `abandonAlogSession` and answers
+  `500 {"ok": false, "error": ...}`, so one failed start cannot leave the port answering `409`
+  forever. `astop` persists only a started session; otherwise it reports
+  `persist_error: "alog session was not fully started"`, matching the other ports.
+- `Controller.startRecord` and the `startRecord` helper both build the argument tail through
+  `buildAlogArgs`, so a server-side recording and an application-side one cannot drift apart.
+
 ## Known Differences
 
 - Node directive examples now default to real-device execution, while `--fixture` remains available for offline canned responses.
@@ -143,4 +168,17 @@ Node registers parsers in `src/parser.ts`.
 - `Controller.moveCursor()` is not host-cursor positioning: it sends a relative `m10` to the device and
   returns early when both offsets are `0`. The Python / C++ / Rust `move_cursor` helpers mean absolute
   host positioning, so the names are not interchangeable across ports.
+- `screen_width` / `screen_height` come from the constant `1920x1080` when the request omits them, because
+  Node has no display binding. Go and Python ask the desktop instead; see the entry titled
+  "`alog` stores the real desktop size on two ports and a constant on five" in `../docs/parity-exceptions.md`.
+- The `alog` device command Node sends uses `--width` / `--height` / `--stposx` / `--stposy`. Go, Python,
+  and Rust send `--heigh` for the second axis and .NET sends `--w` / `--h`; the firmware truth is not yet
+  recorded in this repository, so the split is tracked in `../docs/parity-exceptions.md` rather than
+  silently resolved here.
+- `GET /health` reports the `serial` snapshot as four keys: `name`, `port_open`,
+  `sync_output_timeout_ms`, `transport_configured`. The `SerialPortStatus` TypeScript interface stays
+  camelCase because it is the surface embedders implement, and `handleHealth` maps it to snake_case so the
+  wire body names each fact the way the other six ports do. `ready` folds
+  `port_open && transport_configured && db_ready`. The Node port seam carries no background reader state,
+  so the remaining baseline keys stay absent; see `../docs/parity-exceptions.md`.
 - When shared directive meaning changes, update `../directives.md` first and then record the Node-specific differences here.

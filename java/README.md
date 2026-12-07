@@ -163,6 +163,8 @@ The current Java server also supports:
 .\gradlew.bat :converter:run --args="-f .\demo.json -o .\artifact\out"
 ```
 
+The file server answers `GET /healthz` only (`{status, service, version, file_root}`). Unlike `:server` it has no `GET /health`, so a probe aimed at `/health` gets `404` here.
+
 See `java/converter/README.md` for more converter details.
 
 ## Repository Layout

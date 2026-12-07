@@ -127,6 +127,27 @@ Node 在 `src/parser.ts` 中注册 parser。
 - `src/server_config.ts`：`server.json` / `--config` 解析
 - `src/bin/`：`mkp`、`mkp-client`、`mkp-server`、`converter`、`log2json`、`json2log`、`file-server`
 
+### alog / astop 会话约定
+
+`src/server.ts` 实现 `../directives.zh.md` 描述的录制会话契约：
+
+- `APIState.beginAlogSession` 只做一次归一化：`stposx` / `stposy` 夹到 `0`；只要 `width` 或 `height`
+  缺失或非正数，两根轴一起替换为 `FALLBACK_SCREEN_WIDTH` x `FALLBACK_SCREEN_HEIGHT`（`1920x1080`），
+  因此入库记录绝不会出现 `0x0` 屏幕。
+- 会话 id 决定设备侧文件：`composeLogFullpath(session.unique_id)` 得到设备实际写入的
+  `/eMMC/applog/<id>.log`。`handleAlog` 把 `buildAlogArgs(session.unique_id, ...)` 交给
+  `ServerPort.startRecording`，由该 helper 负责拼装路径，于是响应里的 id、下发的 `alog` 指令、入库的
+  `mkp_path` 以及 `astop` 发起的 `atime` 查询都指向同一个文件。`log_name` 只是随记录保存的人类可读标签。
+  Go、Python、Rust 与 .NET 改为下发裸 id，该分歧登记在 `../docs/parity-exceptions.md`。
+- `os` 取自 `hostOs()`，它把 `process.platform` 映射到共享词表：`win32` 与 `cygwin` 归为 `windows`，
+  `darwin`、`linux` 原样返回，其余为 `unknown`。请求体无法指定该字段。
+- 会话在下发 directive 之前占用，只有 `startRecording` 成功返回后才标记为 started（`markAlogStarted`）。
+  失败时执行 `abandonAlogSession` 并返回 `500 {"ok": false, "error": ...}`，因此一次失败启动不会让端口
+  永久回答 `409`。`astop` 只持久化 started 的会话，否则返回
+  `persist_error: "alog session was not fully started"`，与其它语言端一致。
+- `Controller.startRecord` 与 helper `startRecord` 都通过 `buildAlogArgs` 组装参数尾部，因此服务端录制与
+  应用侧录制不可能各说各话。
+
 ## 已知差异
 
 - Node directive 示例现已默认面向真实设备，但仍可通过 `--fixture` 切换回离线桩响应。
@@ -141,4 +162,15 @@ Node 在 `src/parser.ts` 中注册 parser。
   详见 `../docs/parity-exceptions.md`。
 - `Controller.moveCursor()` 不是宿主光标定位：它向设备发送相对 `m10`，且两个偏移都为 `0` 时直接返回。
   Python / C++ / Rust 的 `move_cursor` 表示宿主绝对定位，这些名字跨语言并不等价。
+- 请求未提供宽高时，`screen_width` / `screen_height` 写入常量 `1920x1080`，因为 Node 没有显示器绑定。
+  Go 与 Python 会去询问桌面；见 `../docs/parity-exceptions.md` 中标题为
+  "`alog` stores the real desktop size on two ports and a constant on five" 的条目。
+- Node 下发的 `alog` 设备指令使用 `--width` / `--height` / `--stposx` / `--stposy`。Go、Python、Rust 的第二根
+  轴写作 `--heigh`，.NET 写作 `--w` / `--h`；固件真实拼写在仓库里尚无记录，因此该分歧登记在
+  `../docs/parity-exceptions.md`，而不是在此静默统一。
+- `GET /health` 的 `serial` 快照只有四个键：`name`、`port_open`、`sync_output_timeout_ms`、
+  `transport_configured`。`SerialPortStatus` 这个 TypeScript 接口保持 camelCase，因为它是宿主应用要实现的面；
+  `handleHealth` 在 HTTP 边界把它映射成 snake_case，使响应体与其它六端命名同一事实的方式一致。
+  `ready` 会把 `port_open && transport_configured && db_ready` 一起折算。Node 的 port 抽象没有后台读循环
+  可上报，因此其余基线键继续缺席；详见 `../docs/parity-exceptions.md`。
 - 共享 directive 语义变更时，请先更新 `../directives.zh.md`，再记录 Node 特有差异。

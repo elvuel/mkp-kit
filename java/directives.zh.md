@@ -130,6 +130,21 @@ Java 在 `core/src/main/java/io/github/elvuel/mkpkit/java/DirectiveParsing.java`
 - `converter/`：`mkpkit-java-converter`
 - `core/`：`SFSerialPort`、`DirectiveParsing`、`Models`、`Controller`、`DeviceHelpers`
 
+### alog / astop 会话语义
+
+`server/`：`ServerApp` 实现 `../directives.zh.md` 描述的录制会话契约：
+
+- `handleAlog` 只做一次归一化。`stposx` / `stposy` 裁剪为 `0`；当 `width` 或 `height` 缺失或非正数时，两根轴一起替换为
+  `FALLBACK_SCREEN_WIDTH` x `FALLBACK_SCREEN_HEIGHT`（`1920x1080`），因此入库记录绝不会出现 `0x0` 屏幕。
+- 会话 id 是 20 位十六进制串，同时也是设备侧文件名：`currentAlogPath = composeLogFullpath(currentAlogId)`。因此响应里的
+  id、`alog` 指令、持久化的 `mkp_path` 与 `astop` 发起的 `atime` 查询指向同一个文件。`log_name` 只是随记录保存的人类可读标签。
+- `os` 取自 `ServerApp.hostOs()`，把自由格式的 `os.name` 系统属性折叠进共享词表：`windows`、`linux`、`darwin`，其余为
+  `unknown`。请求体无法设置该值。
+- `alogStarted` 只有在 `startRecording` 返回后才置为 true。抛出异常时执行 `releaseAlogSession` 并返回
+  `500 {"ok": false, "error": ...}`，一次失败的启动不会让端口永久回答 `409`。`astop` 只持久化已启动的会话，否则返回
+  `persist_error: "alog session was not fully started"`，与其他语言端一致。
+- `GET /health` 在 `alog` 字段下以 `{running, started, current_id}` 镜像该会话，并回答 `db_ready`，与其他语言端保持一致。
+
 ## 已知差异
 
 - Java directive 示例默认面向真实设备；当前没有 Node 风格的 `--fixture` 离线桩响应模式。
@@ -137,4 +152,21 @@ Java 在 `core/src/main/java/io/github/elvuel/mkpkit/java/DirectiveParsing.java`
 - `aversion` 现已对齐到 `uver` / `aver`；parser 仍兼容旧 `app` / `boot` 固件返回。
 - `ainsp` 现已对齐到 `seconds` / `milsec` / `width` / `heigh` / `stpos`；不再以 `name` / `path` / `size` 作为主返回结构。
 - `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` 在 Java 侧仍主要返回文本，而不是专门的结构化模型。
+- 请求省略某根轴或传入非正数时，`screen_width` / `screen_height` 取常量 `1920x1080`。JVM 询问桌面需要
+  `java.awt.Toolkit`，在无头模式下会抛异常，因此 Java 与 Rust、C++、Node、.NET 一样存常量；Go 与 Python 询问桌面。
+  见 `../docs/parity-exceptions.md` 的屏幕尺寸条目。
+- Java 下发的 `alog` 设备指令使用 `--width` / `--height` / `--stposx` / `--stposy`。Go、Python、Rust 的第二根轴
+  写作 `--heigh`，.NET 写作 `--w` / `--h`。Java 还下发拼装后的 `/eMMC/applog/<id>.log` 路径，而 Go、Python、Rust、
+  .NET 下发裸 `id`。这两处分歧都不在此处定论，登记在 `../docs/parity-exceptions.md`。
+- `POST /api/v1/directives/alog` 忽略请求体中的 `os` 字段。该字段过去被原样存库，导致该列描述的是调用方而不是执行录制的机器。
+- `GET /health` 以 `{running, started, current_id}` 报告录制会话并回答 `db_ready`。此前返回
+  `{running, id, name, mkp_path, started_at}` 且没有 `db_ready`；被移除的字段仍可通过 `list` 与 `records/:id` 获取。
+  `replay` 子结构回答 `{running, id, estimated_done_at, release_after}` 而不是规范的六个键，该分歧登记在
+  `../docs/parity-exceptions.md`。
+- `GET /healthz` 作为第二个路径被接受，返回与 `GET /health` 完全相同的响应体，因为同一个条件匹配两个路径。
+  它是便利性的存活探针别名，不属于规范端点集合；详见 `../docs/parity-exceptions.md`。
+- `GET /health` 的 `serial` 快照只有四个键：`name`、`port_open`、`sync_output_timeout_ms`、
+  `transport_configured`。`Models.SerialPortStatus` 上的 `@JsonProperty` 把响应拼写固定为 snake_case，
+  record 组件本身仍是 camelCase。Java 没有后台读循环可上报，因此其余基线键继续缺席：这与 C++、Node、
+  .NET 的回答一致；详见 `../docs/parity-exceptions.md`。
 - 共享 directive 语义变更时，请先更新 `../directives.zh.md`，再记录 Java 特有差异。

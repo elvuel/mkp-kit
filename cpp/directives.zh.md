@@ -104,7 +104,10 @@
 
 - `Controller`：更高层录制、回放、文件与输入动作代理，定义见 `include/mkp/controller.hpp`
 - HTTP server：`src/server.cpp`，暴露规范端点集合：`GET /health`、`POST /api/v1/auth/token`、`GET /api/v1/version`、`GET /api/v1/directives/list`、`GET|DELETE /api/v1/directives/records/:id`、`GET /api/v1/directives/replay/status`、`POST /api/v1/directives/alog|astop|aplay/:id|acancel`
-- HTTP `alog` / `astop` 共用一个录制会话。`alog` 要求非空 `log_name`（否则 `400`），按 `../directives.zh.md` 归一化 `stposx` / `stposy`，先移动宿主光标，再阻塞等待设备接受该 directive。成功返回 `{ok, directive, id, log_name, status: "started"}`；设备或传输失败会释放会话并返回 `500`；会话进行中再次 `alog` 返回 `409`。`astop` 返回 `{ok, directive, id, status: "stopped"}` 并附带 `persisted` 与 `macro_record_id` 或 `persist_error`；没有活动会话时返回 `{ok, directive, status: "The stop command has been sent."}`。
+- HTTP `alog` / `astop` 共用一个录制会话。`alog` 要求非空 `log_name`（否则 `400`），按 `../directives.zh.md` 归一化 `stposx` / `stposy`，先移动宿主光标，再阻塞等待设备接受该 directive。成功返回 `{ok, directive, id, log_name, status: "started"}`；设备或传输失败会释放会话并返回 `500`；会话进行中再次 `alog` 返回 `409`。`astop` 返回 `{ok, directive, id, status: "stopped"}` 并附带 `persisted` 与 `macro_record_id` 或 `persist_error`；没有活动会话时返回 `{ok, directive, status: "The stop command has been sent."}`。其中 `id` 是 20 位十六进制串，
+同时就是设备写入的文件名：`session.mkp_path` 等于 `compose_log_fullpath(id)`，因此 `astop` 执行的 `atime` 与之后的
+  `aplay` 定位到真正的录制，而不是一个从未创建的文件。`log_name` 只是随记录保存的人类可读标签。任一根轴缺失或非正数时，
+`screen_width` / `screen_height` 成对回退为常量 `1920x1080`，`os` 取自 `host_os()`。
 - CLI：`src/cli.cpp`
 - file server：`src/file_server.cpp`
 - converter：`src/converter.cpp` 与 `src/bin/*.cpp`

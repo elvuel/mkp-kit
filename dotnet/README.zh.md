@@ -91,6 +91,7 @@ dotnet run --project .\src\MkpKit.Server -- --config .\server.json
 
 主要路由：
 
+- `GET /health`
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/token`
 - `GET /api/v1/version`
@@ -173,6 +174,9 @@ dotnet run --project .\src\MkpKit.Converter -- -f .\demo.json -o .\artifact
 - `POST /upload` multipart 上传
 - `GET /list?path=` 目录列举
 - 路径穿越保护与文件名清洗
+- `GET /healthz` 存活探针，返回 `{status, service, file_root}`
+
+file server 只注册 `GET /healthz`。与 `MkpKit.Server` 不同，它没有 `GET /health`，因此指向 `/health` 的探针在这里会得到 `404`。
 
 ## 仓库结构
 

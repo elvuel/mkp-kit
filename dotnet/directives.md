@@ -137,12 +137,54 @@ Additional notes:
 - converter: `src/MkpKit.Converter/`
 - examples: `examples/`
 
+### alog / astop session rules
+
+`src/MkpKit.Server/ServerApp.cs` implements the recording-session contract described in `../directives.md`:
+
+- The `POST /api/v1/directives/alog` handler normalizes the request once. `stposx` / `stposy` clamp to
+  `0`, and when either `width` or `height` is absent or non-positive both axes are replaced together by
+  `FallbackScreenWidth` x `FallbackScreenHeight` (`1920x1080`), so a stored record never holds a `0x0` screen.
+- The session id is `Guid.NewGuid().ToString("N")` truncated to 20 hex characters, and
+  `AlogSession.MkpPath` is `SFSerialPort.ComposeLogFullpath(id)`. The id in the response, the `mkp_path`
+  written with the record, and the `atime` query issued by `astop` therefore name the same file.
+  `log_name` is only the human label stored with the record.
+- `os` comes from `ServerApp.HostOs()`, which folds the platform test onto the shared vocabulary:
+  `windows`, `linux`, `darwin`, otherwise `unknown`. The request body cannot set it.
+- `ServerApiState.TryStartAlog` claims the session before the directive leaves and `MarkAlogStarted`
+  marks it started only after `ALogAsync` returns. A throw runs `ResetAlog` and answers
+  `500 {"ok": false, "error": ...}`, so one failed start cannot leave the port answering `409` forever.
+  `astop` persists a started session only; otherwise it reports
+  `persist_error: "alog session was not fully started"`, matching the other ports.
+- `GET /health` mirrors the session under `alog` as `{running, started, current_id}`, answers
+  `db_ready`, and derives `ready` from `port_open && transport_configured && db_ready`. Its `replay`
+  sub-object answers the canonical keys but always emits `retry_after_seconds` (`null` while no replay
+  blocks), where the other ports omit the key entirely; see `../docs/parity-exceptions.md`.
+- `LogOption.CliArgs` is the only place the argument tail is assembled, so the CLI, the helper, and the
+  HTTP server cannot spell the same recording differently.
+
 ## Known Differences
 
 - `examples/Directives/` uses one project with subcommands instead of one directory per directive
 - `mkp-dotnet-client` targets the HTTP server API and does not proxy raw serial directives directly
 - the `MKPVersion` model stores the raw device `app` / `boot` / `hw` fields; the client `version` view maps them to Go-style `uver` / `aver` semantics
 - replay records are currently persisted as a JSON file instead of SQLite or another database
+- `screen_width` / `screen_height` fall back to the constant `1920x1080` as a pair when an axis is omitted
+  or non-positive. .NET has no display binding here, so it stores the same constant as Rust, C++, Node, and
+  Java; Go and Python ask the desktop instead. See the screen-size entry in `../docs/parity-exceptions.md`.
+- The `alog` device command .NET sends spells the geometry `--w` / `--h`, while Go, Python, and Rust send
+  `--width` / `--heigh` and C++, Node, and Java send `--width` / `--height`. `--stposx` / `--stposy` now match
+  every port: this port used to send `--stx` / `--sty`, which no other port sends and no firmware option
+  documents, so a start point chosen through .NET silently never reached the device. The geometry split is
+  tracked in `../docs/parity-exceptions.md` rather than guessed at here.
+- The `alog` device command carries the bare recording id, while C++, Node, and Java send the composed
+  `/eMMC/applog/<id>.log`. `mkp_path` is always the composed path, so stored rows agree; only the directive
+  text differs. See the file-naming entry in `../docs/parity-exceptions.md`.
+- `GET /health` answers the canonical top-level body (`ok`, `status`, `ready`, `db_ready`, `serial`, `alog`,
+  `replay`), but its `serial` object carries only `name`, `port_open`, `sync_output_timeout_ms`, and
+  `transport_configured` because the .NET transport has no background read loop to report. That is the same four-key
+  snapshot C++, Node, and Java answer; see `../docs/parity-exceptions.md`.
+- `GET /healthz` is answered by a separate handler that returns `{status, language, stage, service}` rather
+  than the `GET /health` body. The alias and its open question live in `../docs/parity-exceptions.md`.
 
 ## Notes
 

@@ -91,6 +91,7 @@ dotnet run --project .\src\MkpKit.Server -- --config .\server.json
 
 Main routes:
 
+- `GET /health`
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/token`
 - `GET /api/v1/version`
@@ -173,6 +174,9 @@ The file server currently supports:
 - `POST /upload` multipart upload
 - `GET /list?path=` directory listing
 - traversal protection and filename sanitization
+- `GET /healthz` liveness probe returning `{status, service, file_root}`
+
+The file server registers `GET /healthz` only. Unlike `MkpKit.Server` it has no `GET /health`, so a readiness probe aimed at `/health` gets `404` here.
 
 ## Repository Layout
 
