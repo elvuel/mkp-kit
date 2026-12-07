@@ -52,41 +52,44 @@ If a shared difference is not recorded here, treat it as unintended drift and fi
   - dotnet/directives.md — document `catalog` and the directive-level HTTP endpoints under the HTTP mapping section
   - dotnet/directives.zh.md — same in Chinese
   - Root `directives.md` / `directives.zh.md` — state which directives have HTTP exposure at all
-- Validation notes: Verified by enumerating every `MapGet` / `MapPost` / `MapDelete` / `MapGroup` registration in `ServerApp.cs` (lines 282-518) and by grepping all Markdown in the repository: `catalog` and `healthz` appear in no `.md` file, `auth/login` appears only in `dotnet/README.md`, `dotnet/README.zh.md`, and `docs/java-implement-spec.md`. No live .NET HTTP run was performed.
+- Validation notes: Verified by enumerating every `MapGet` / `MapPost` / `MapDelete` / `MapGroup` registration in `ServerApp.cs` (lines 293-553) and by grepping all Markdown in the repository: `catalog` and `healthz` appear in no `.md` file, `auth/login` appears only in `dotnet/README.md`, `dotnet/README.zh.md`, and `docs/java-implement-spec.md`. No live .NET HTTP run was performed.
 - Follow-up: Decide per endpoint whether to promote it into the canonical HTTP contract (then implement in the other six languages) or deprecate it in .NET. The `catalog` and `auth/login` surfaces should not spread to new language ports while this entry is open.
 
-## .NET and Java also answer `/healthz` as an alias of `/health`
+## .NET and Java also answer `GET /healthz`, and .NET answers it with a different body
 
 - Status: temporary
 - Affected languages: dotnet, java
 - Shared surface: http
-- Scope: `dotnet/src/MkpKit.Server/ServerApp.cs` (`GET /healthz`), `java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java` (`/health` or `/healthz`), plus the matching aliases in `dotnet/src/MkpKit.FileServer/FileServerApp.cs` and `java/file-server/.../FileServerApp.java`
+- Scope: `GET /healthz` on `dotnet/src/MkpKit.Server/ServerApp.cs:293` and `java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:118`, plus the two file-servers `dotnet/src/MkpKit.FileServer/FileServerApp.cs:70` and `java/file-server/src/main/java/io/github/elvuel/mkpkit/java/fileserver/FileServerApp.java:65`
 - Baseline: Go, Python, Rust, Node, and C++ register `GET /health` only.
-- Current difference: .NET registers `/health` and `/healthz` as two separate handlers, and Java accepts either path in one condition. The two handlers are not guaranteed to return identical bodies.
-- Reason: `/healthz` is a common Kubernetes convention, so both ports accepted it as a convenience alias.
-- User-visible impact: Liveness probes written against `/healthz` work only on .NET and Java. Because .NET registers the two paths independently, a future edit to one can silently change the other. The alias is documented nowhere.
+- Current difference: the Java server matches `/health` and `/healthz` in one condition, so both paths return the identical canonical body. The .NET server registers `/healthz` as a second handler returning `{status, language, stage, service}`: a liveness stub, not an alias of `/health`. Both file-servers answer `/healthz` and no `/health` at all, and their bodies differ from each other too (`{status, service, file_root}` on .NET against `{status, service, version, file_root}` on Java).
+- Reason: `/healthz` is a common Kubernetes convention, so both ports accepted it as a convenience. The handlers were written independently, which is why the two .NET bodies and the two file-server bodies disagree.
+- User-visible impact: a liveness probe aimed at `/healthz` succeeds on both ports, but on .NET it also succeeds when the serial port and the record store are both dead, because the stub reads neither. Code that parses `/healthz` receives a body no other port produces, and a caller expecting `/health` on a file-server gets `404` from Java.
 - Required doc updates:
-  - dotnet/README.md and dotnet/README.zh.md — state whether `/healthz` is supported
-  - java/README.md and java/README.zh.md — same
-  - Alternatively remove the alias and document `GET /health` only
-- Validation notes: Confirmed by source inspection of the four files above. Neither alias was exercised over a live socket, so body equality between `/health` and `/healthz` is unverified.
-- Follow-up: Either adopt `/healthz` in the canonical contract and implement it in all seven ports with one shared handler, or drop it from .NET and Java. Document the decision either way.
+  - dotnet/directives.md and dotnet/directives.zh.md — state that `/healthz` is a separate stub body rather than an alias of `/health`. Done.
+  - java/directives.md and java/directives.zh.md — state that `/healthz` returns the same body as `/health`. Done.
+  - dotnet and java READMEs — state whether the file-server exposes `/health` or only `/healthz`. Done. The .NET README lists `GET /healthz` for the file server and `GET /health` for the server; the Java README states the file server answers `/healthz` only. Neither claim was exercised over a socket.
+- Validation notes: read from the four handlers above. Neither alias was exercised over a live socket, so the Java body equality is inferred from the shared code path rather than observed.
+- Follow-up: either adopt `/healthz` in the canonical HTTP contract with one shared handler in all seven ports, or drop it. The .NET stub should become a documented distinct endpoint or be removed; it should not be called an alias.
 
-## C++ `/health` reports a smaller `serial` snapshot
+## Four ports report a smaller `serial` snapshot in `GET /health`
 
 - Status: temporary
-- Affected languages: cpp
+- Affected languages: cpp, node, dotnet, java (four keys) versus go, python, rust (the full snapshot)
 - Shared surface: http, model
-- Scope: the `serial` object inside `GET /health` in `cpp/src/server.cpp`
-- Baseline: Go answers `GET /health` with `serial` set to the full serial-port snapshot (`name`, `port_open`, `read_closed`, `read_loop_running`, `sync_output_enabled`, `sync_output_timeout_ms`, `current_sync_directive`, `sync_output_ignored`, `async_marked`, `last_read_at`; `go/serial_port_base.go:70-80`) and derives `ready` from `port_open && read_loop_running && !read_closed && db_ready` (`go/cmd/server/controllers/api.go:175-203`).
-- Current difference: C++ `serial` carries only `name`, `port_open`, `sync_output_timeout_ms`, and `transport_configured`, and C++ derives `ready` from `port_open && transport_configured && db_ready`. The top-level body (`ok`, `status`, `ready`, `db_ready`, `serial`, `alog`, `replay`), the `status` values `up` / `degraded`, and the `alog` sub-object (`running`, `started`, `current_id`) now match the baseline.
-- Reason: The C++ transport is synchronous. It has no background read loop, no synchronous-output enable flag, and no last-read timestamp, so there is nothing to put in those keys; `transport_configured` (`transport_ != nullptr`, `cpp/src/sdk.cpp:429-431`) is the closest available statement that a serial resource exists.
-- User-visible impact: Monitoring code that reads `read_loop_running` or `last_read_at` gets `undefined` from C++, and a C++ instance cannot report a half-dead reader. `status` and `ready` do answer correctly for the failure modes the C++ transport can detect, including `--db ""`, which reports `db_ready: false` and `status: "degraded"`.
+- Scope: the `serial` object inside `GET /health` on `cpp/src/server.cpp`, `node/src/server.ts`, `dotnet/src/MkpKit.Server/ServerApp.cs`, and `java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java`
+- Baseline: Go answers `GET /health` with `serial` set to the full serial-port snapshot (`name`, `port_open`, `read_closed`, `read_loop_running`, `sync_output_enabled`, `sync_output_timeout_ms`, `current_sync_directive`, `sync_output_ignored`, `async_marked`, `last_read_at`, `last_read_error`, `last_read_error_at`; `go/serial_port_base.go:70-83`) and derives `ready` from `port_open && read_loop_running && !read_closed && db_ready` (`go/cmd/server/controllers/api.go:175-203`). python (`python/src/mkp_python/sdk.py:418-432`, folded at `server.py:372-388`) and rust (`rust/src/models.rs:752-777`, folded at `server.rs:702-711`) carry the same twelve keys.
+- Current difference: cpp, node, dotnet, and java answer exactly four keys — `name`, `port_open`, `sync_output_timeout_ms`, `transport_configured` — and derive `ready` from `port_open && transport_configured && db_ready` (`cpp/src/server.cpp:355-362` with `server.cpp:481`; `node/src/server.ts:954-975`; `dotnet/src/MkpKit/Serial/Transport.cs:332` with `ServerApp.cs:297-314`; `java/core/src/main/java/io/github/elvuel/mkpkit/java/Models.java:45-50` with `ServerApp.java:183-199`).
+  node and java pin the snake_case wire spelling only at the boundary: `node/src/models.ts:92-97` keeps the camelCase TypeScript interface that `handleHealth` maps, and java uses `@JsonProperty` on the record components.
+  The top-level body (`ok`, `status`, `ready`, `db_ready`, `serial`, `alog`, `replay`), the `status` values `up` / `degraded`, and the `alog` sub-object (`running`, `started`, `current_id`) match the baseline on all four ports.
+- Reason: the cpp, dotnet, and java transports are synchronous. They have no background read loop, no synchronous-output enable flag, and no last-read timestamp, so there is nothing to put in those keys; `transport_configured` (`transport_ != nullptr`, `cpp/src/sdk.cpp:429-431`) is the closest available statement that a serial resource exists. The node `ServerPort` seam (`node/src/server.ts:13-34`) is an embedding interface whose shipped port reports the same four fields.
+- User-visible impact: monitoring code that reads `read_loop_running` or `last_read_at` gets nothing from four of the seven ports, and none of those four can report a half-dead reader. `status` and `ready` do answer correctly for the failure modes those transports can detect, including `--db ""`, which reports `db_ready: false` and `status: "degraded"`.
 - Required doc updates:
-  - cpp/README.md and cpp/README.zh.md — list the canonical `GET /health` body. Done.
-  - cpp/directives.md and cpp/directives.zh.md — state the exact `serial` key set and why it is smaller. Done.
-- Validation notes: Verified against a locally built `mkp-server.exe` started with an unopenable `--sf-port`: `GET /health` returned `{"ok":true,"status":"degraded","ready":false,"db_ready":true,"serial":{...},"alog":{"running":false,"started":false,"current_id":""},"replay":{...}}` and stayed `degraded` because of the serial condition alone. Baseline keys were read from the two Go files above; the other five ports were checked by source inspection only.
-- Follow-up: either give the C++ transport an asynchronous reader so the missing keys become meaningful, or trim the canonical `serial` snapshot to the keys every port can answer and implement that subset in all seven ports.
+  - cpp/README.md, cpp/README.zh.md, cpp/directives.md, cpp/directives.zh.md — list the canonical body and the four-key subset. Done.
+  - dotnet/directives.md and dotnet/directives.zh.md — same. Done.
+  - node/directives.md, node/directives.zh.md, java/directives.md, java/directives.zh.md — state the four keys, and that the in-process model stays camelCase while the wire body is snake_case. Done.
+- Validation notes: cpp was verified against a locally built `mkp-server.exe` started with an unopenable `--sf-port`: `GET /health` returned `{"ok":true,"status":"degraded","ready":false,"db_ready":true,"serial":{...},"alog":{...},"replay":{...}}` and stayed `degraded` on the serial condition alone. node is covered by the health tests in `node/tests/server.test.ts`, which now pin the exact four-key set and the unavailable-store degraded path. dotnet and java assert the JSON key spelling (`dotnet/tests/MkpKit.Server.Tests/ServerTests.cs`, `java/core/src/test/java/io/github/elvuel/mkpkit/java/SerialPortStatusJsonTests.java`) but no live socket run. go, python, and rust were read from source only.
+- Follow-up: either give the synchronous transports an asynchronous reader so the missing keys become meaningful, or trim the canonical `serial` snapshot to the keys every port can answer and implement that subset in all seven ports.
 
 ## Three ports cannot reposition the host cursor, and one does it only on request
 
@@ -121,44 +124,89 @@ This entry replaces "Go moves the pre-replay cursor all-or-nothing while four po
 
 Related fix in the same task: java clamped `stposx` / `stposy` at the `alog` write boundary. Before that fix a client-supplied negative value survived into `macro_records`, was returned by `list` and `records/:id` while every other port returned `0`, and silently dropped `--stposx` / `--stposy` from the device command because `buildAlogArgs` only emits the flag for values `>= 0`. That was unintended drift, so it was fixed rather than registered here.
 
-## `MacroRecord.os` names the host differently on node and java
+## `alog` stores the real desktop size on two ports and a constant on five
 
 - Status: temporary
-- Affected languages: node, java
+- Affected languages: go, python (ask the host) versus rust, cpp, node, java, dotnet (constant `1920x1080`)
 - Shared surface: model, http
-- Scope: the `os` column of `macro_records`, i.e. the `os` field returned by `GET /api/v1/directives/list` and `GET /api/v1/directives/records/:id`
-- Baseline: Go stores `runtime.GOOS` (`go/cmd/server/controllers/api.go:365`), so a Windows host records `"windows"`. Python stores `platform.system().lower()` (`python/src/mkp_python/server.py:480`) and Rust `std::env::consts::OS` (`rust/src/server.rs:856`), which produce the same string on all three named platforms.
-- Current difference: Node stores `process.platform` (`node/src/server.ts:778`), which is `"win32"` on Windows. Java stores whatever the caller sent as `os` in the `alog` body and defaults to `"unknown"` (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:231`), so the value describes the client, not the recording host.
-- Reason: neither port had the canonical vocabulary in mind; each used the idiomatic platform call at hand, and Java additionally mirrors the database row in its request model, which made the field caller-suppliable.
-- User-visible impact: a client that groups or filters records by host operating system silently splits Windows recordings into `"windows"` and `"win32"`, and gets `"unknown"` or caller-supplied text from Java.
-- Required doc updates: none while this is treated as drift to fix. Once the vocabulary is frozen, state it under the record model in `directives.md` / `directives.zh.md` and in the affected language record-model notes.
-- Validation notes: Established by reading the four write sites above. No database was populated from node or java. C++ now reports `"windows"` through `host_os()` (`cpp/src/server.cpp:131-141`), which is the value this task aligned it to.
-- Follow-up: Map `process.platform` to the same vocabulary on node (`win32` to `windows`), and drop the request-body override on java in favour of the server host. Fix both in one task so stored rows stop diverging, then remove this entry.
+- Scope: `screen_width` / `screen_height` of the record created by `POST /api/v1/directives/alog` when the request omits an axis or sends a non-positive one
+- Baseline: the invariant frozen in `../directives.md` is that one missing axis replaces both, so a stored record never holds a zero-size screen. Go also picks the stronger substitute: the real desktop size (`robotgo.GetScreenSize()`, `go/cmd/server/controllers/api.go:353-355`).
+- Current difference:
+  - go asks the desktop (`api.go:353-355`).
+  - python asks `user32.GetSystemMetrics` and falls back to `1920x1080` wherever that call does not exist, which in practice means everywhere except Windows (`python/src/mkp_python/server.py:289-294`, pair rule at `:471`).
+  - rust (`rust/src/server.rs:494-496`), C++ (`cpp/src/server.cpp:149`, pair rule at `:568`), node (`node/src/server.ts:671-672`, applied at `:823`), java (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:257-261`), and .NET (`dotnet/src/MkpKit.Server/ServerApp.cs:246-248`, rule at `:387-393`) always store the constant.
+- Reason: absolute display metrics need a host binding. Rust, C++, Node, and .NET carry none in their dependency set, and Java's only built-in is `java.awt.Toolkit`, which throws in headless mode. Each chose a constant over adding a native dependency to an operator-facing column.
+- User-visible impact: `list` and `records/:id` report different numbers for the same request whenever the recording host is not a 1920x1080 display. Replay timing is unaffected, because `aplay` sizes its window from the recorded log length rather than from these columns. What was actually broken is closed: the pair rule means no port stores `0x0`, which on node used to be indistinguishable from "unset".
+- Required doc updates:
+  - `directives.md` / `directives.zh.md` — state the pair rule under `### alog`. Done.
+  - `node`, `java`, `cpp`, and `dotnet` `directives.md` / `directives.zh.md` — state the constant and link this entry. Done.
+- Validation notes: node and dotnet are covered by tests that assert the fallback pair reaches the stored row (`node/tests/server.test.ts`, `dotnet/tests/MkpKit.Server.Tests/ServerTests.cs::AlogWithoutScreenSizeStoresTheFallbackPairAndHostOs`). Java compiles and its `hostOs` test passes, but java has no HTTP test, so its fallback branch is unexercised. go, python, rust, and cpp were read from source only. No two ports recorded the same request on the same machine for comparison.
+- Follow-up: decide whether the true display size is a product requirement. If it is, give each port one display-metrics primitive; if it is not, move go and python onto the documented constant so all seven agree, then remove this entry.
 
-## `alog` records different screen sizes when width and height are omitted
-
-- Status: temporary
-- Affected languages: go, python, rust, cpp, node
-- Shared surface: model, http
-- Scope: `screen_width` / `screen_height` of the record created by `POST /api/v1/directives/alog` when the request omits them or sends a non-positive value
-- Baseline: Go substitutes the real desktop size (`robotgo.GetScreenSize()`, `go/cmd/server/controllers/api.go:354`).
-- Current difference: Python also asks the OS but falls back to `1920x1080` where the Windows API is unavailable (`python/src/mkp_python/server.py:289-294`). Rust and C++ always store the constant `1920x1080` (`rust/src/server.rs:494-496`, `cpp/src/server.cpp:145`). Node has no fallback at all, so both columns become `0` (`node/src/server.ts:776-777`).
-- Reason: absolute screen metrics need a host binding. Node has none, and Rust and C++ chose a constant over a new dependency.
-- User-visible impact: replay timing is unaffected, because `aplay` sizes its window from the recorded log length rather than these columns. `list` and `records/:id` nevertheless return different numbers for the same request, and on node a stored `0x0` is indistinguishable from an unset value.
-- Required doc updates: state the fallback rule under `### alog` in `directives.md` / `directives.zh.md` once a rule is chosen, and keep the per-language record-model notes in step.
-- Validation notes: Source inspection only. No two ports recorded the same request on the same machine for comparison.
-- Follow-up: Choose one rule, recommended: the real primary-display size where the port can ask, otherwise `1920x1080`. Implement it on node first, since `0` is the only outright meaningless answer, then decide whether the constant is acceptable off Windows for the other ports. Record the invariant and remove this entry.
-
-## Three ports reject a whitespace-only `log_name`, two accept it
+## Four ports reject a whitespace-only `log_name`, three accept it, and they disagree on the body
 
 - Status: temporary
-- Affected languages: go, python (accept) and node, java, cpp (reject)
+- Affected languages: go, python, rust (accept) and node, java, cpp, dotnet (reject)
 - Shared surface: http, directive
-- Scope: the `log_name` field of `POST /api/v1/directives/alog`
-- Baseline: Go requires the field (`binding:"required"`, `go/cmd/server/controllers/api.go:78`) but never trims it, so `"   "` passes validation and reaches the device as `--log_name    `. Python behaves the same (`log_name: str = Field(...)`, `python/src/mkp_python/server.py:105`).
-- Current difference: Node (`node/src/server.ts:976-978`), Java (`ServerApp.java:217-219`), and C++ (`cpp/src/server.cpp:553-558`) trim first and answer `400 {"ok": false, "error": "log_name is required"}` when nothing is left.
-- Reason: the three rejecting ports treat the name as an identifier rather than free text. C++ joined that side deliberately while rebuilding its `alog` handler, because a whitespace-only name creates a device-side file that no listing flow names conveniently.
-- User-visible impact: the same request body succeeds on go and python and returns `400` on node, java, and cpp. Only whitespace-only names differ; every name that survives trimming behaves identically on all five ports.
-- Required doc updates: state the trim rule under `### alog` in `directives.md` / `directives.zh.md` once the contract picks a side, and keep the affected language docs aligned.
-- Validation notes: C++ was exercised live (`log_name: "   "` returned `400 log_name is required`). The other four ports were read from source, not exercised.
-- Follow-up: Decide once. Recommended: trim and reject empty, since the value is a file name. Then fix go and python in one change that keeps the `400` body used by the other ports, and remove this entry.
+- Scope: the `log_name` field of `POST /api/v1/directives/alog`, and the body of the `400` the rejecting ports answer
+- Baseline: Go requires the field (`binding:"required"`, `go/cmd/server/controllers/api.go:78`) but never trims it, so `"   "` passes validation and reaches the device as `--log_name    `. Python (`log_name: str = Field(alias="log_name")`, `python/src/mkp_python/server.py:105`) and Rust (`log_name: String` with no emptiness check, `rust/src/server.rs:63`, `:849`) behave the same.
+- Current difference: Node (`node/src/server.ts:1053-1055`), Java (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:243-245`), and C++ (`cpp/src/server.cpp:557-562`) trim first and answer `400 {"ok": false, "error": "log_name is required"}` when nothing is left. .NET also trims and rejects (`dotnet/src/MkpKit.Server/ServerApp.cs:391-392`) but answers `400 {"ok": false, "error": "missing log_name"}`, so even among the rejecting ports the body is not portable. A missing field is a third case again: go answers `400`, python and rust answer their framework's validation error.
+- Reason: the three rejecting ports treat the name as an identifier rather than free text. C++ joined that side deliberately while rebuilding its `alog` handler, because a whitespace-only name creates a device-side file that no listing flow names conveniently. .NET reached the same decision earlier and independently, hence its own message.
+- User-visible impact: the same request body succeeds on go, python, and rust and returns `400` on node, java, cpp, and dotnet. Only whitespace-only names differ; every name that survives trimming behaves identically on all seven ports. A client that surfaces the server's `error` string verbatim sees two different messages for one mistake.
+- Required doc updates: state the trim rule and the exact `400` body under `### alog` in `directives.md` / `directives.zh.md`, then keep the affected language docs aligned.
+- Validation notes: C++ was exercised live (`log_name: "   "` returned `400 log_name is required`). dotnet rejects through `ApiError(400, "missing log_name")`, covered by the existing `ServerTests` suite. go, python, rust, node, and java were read from source, not exercised.
+- Follow-up: Decide once. Recommended: trim and reject empty with `{"ok": false, "error": "log_name is required"}`, since the value is a file label. Then fix go, python, and rust in one change, and change dotnet's string to the shared one. Remove this entry afterwards.
+
+## The `alog` geometry flags are spelled three different ways
+
+- Status: temporary
+- Affected languages: go, python, rust (`--width` / `--heigh`); cpp, node, java (`--width` / `--height`); dotnet (`--w` / `--h`)
+- Shared surface: directive, model
+- Scope: the width and height flags of the `alog` device command, produced by the `LogOption` argument builder of each port
+- Baseline: `../directives.md` freezes `--stposx` / `--stposy`, and all seven ports now send those two identically. The root document deliberately does not name the two geometry flags, because this repository holds no recorded firmware truth for them.
+- Current difference:
+  - go `LogOption.CliArgs` (`go/types_cli.go:55-61`), python `LogOption.cli_args` (`python/src/mkp_python/models.py:102-105`), and rust `LogOption::cli_args` (`rust/src/models.rs:105-110`, pinned by the test at `:791-796`) send `--width` and `--heigh`.
+  - cpp `LogOption::cli_args` (`cpp/src/models.cpp:46-51`), node `buildAlogArgs` (`node/src/sdk.ts:34-38`), and java `SFSerialPort.buildAlogDirective` (`java/core/src/main/java/io/github/elvuel/mkpkit/java/SFSerialPort.java:181-188`) plus the java server builder (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:428-435`) send `--width` and `--height`.
+  - dotnet `LogOption.CliArgs` (`dotnet/src/MkpKit/Models/Options.cs:13-14`) sends `--w` and `--h`.
+- Reason: each port transcribed the flag names from a different source. No firmware capture, datasheet, or device log in this repository records which spelling the recorder accepts, and the truncated `--heigh` is what the go comment documents as the wire form, so changing three of seven spellings blindly could break the one port that happens to be correct.
+- User-visible impact: a device that ignores an unknown flag records the session without the caller geometry, and which geometry is lost depends on which port started the recording. The same HTTP body therefore produces different device behaviour on different ports. `--w` needs extra care before anyone reuses it: it is also the `m10` wheel flag on the ports that carry both (`dotnet/src/MkpKit/Models/Options.cs:87`, `java/core/src/main/java/io/github/elvuel/mkpkit/java/M10Option.java:66`, `node/src/models.ts:270`, `cpp/src/models.cpp:149`), so the collision is only ever observable inside `alog`.
+- Required doc updates:
+  - `directives.md` / `directives.zh.md` — freeze one spelling under `### alog` once firmware truth exists.
+  - The node, java, cpp, and dotnet `directives.md` / `directives.zh.md` already state the split and link this entry. Done.
+  - go, python, and rust need no note while they hold the spelling this entry treats as the baseline.
+- Validation notes: Established by reading every argument builder above plus the recorded expectations at `node/tests/sdk.test.ts:108` and `node/tests/server.test.ts:198` and `:245`. None of these commands was sent to a device, so which spelling firmware accepts is unknown.
+- Follow-up: capture one real `alog` exchange from firmware, then move all seven ports onto that spelling in a single change and delete this entry. Until then no port should "fix" its own spelling in isolation.
+
+## The `alog` directive names the recording file two different ways
+
+- Status: temporary
+- Affected languages: go, python, rust, dotnet (bare id) versus node, cpp, java (composed `/eMMC/applog/<id>.log`)
+- Shared surface: directive, model, http
+- Scope: the first argument of the `alog` device command sent by `POST /api/v1/directives/alog`
+- Baseline: go sends the bare 20-hex-digit session id (`go/cmd/server/controllers/api.go:394`, `go/helper/helper.go:116-124`). python and rust behave the same (`python/src/mkp_python/server.py:491` with `sdk.py:494-497`, `rust/src/server.rs:879-881` with `sdk.rs:728-736`), and dotnet sends the bare id too (`dotnet/src/MkpKit.Server/ServerApp.cs:423` with `BuildAlogArgs` at `:572-584`).
+- Current difference: node composes the path inside the shared argument builder (`node/src/sdk.ts:32-33`, with `composeLogFullpath` at `:634`, reached from the server at `node/src/server.ts:1064`), cpp composes inside `build_alog_directive` (`cpp/src/sdk.cpp:43-48`, with `compose_log_fullpath` at `:461`; the server hands over the bare id at `cpp/src/server.cpp:595`), and java stores and sends a composed `currentAlogPath` (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:254` and `:274`).
+  Stored rows do not diverge: `mkp_path` is the composed path on every port (`go/cmd/server/controllers/api.go:360`, `python/src/mkp_python/server.py:475`, `rust/src/server.rs:851`, `cpp/src/server.cpp:574`, `node/src/server.ts:827`, the java `currentAlogPath`, and dotnet `AlogSession.MkpPath`), so `astop` runs its `atime` against, `aplay` replays, and record delete removes the same file name everywhere. Only the `alog` command text differs.
+- Reason: the compose helper exists in all seven ports because the read-back directives (`atime`, `ainsp`, `adumj`) need the full path. Three ports reuse it for `alog` itself, four do not. Whether firmware resolves a bare name against `/eMMC/applog/` has never been captured here.
+- User-visible impact: nothing observable through the HTTP contract, because the response `id`, the stored `mkp_path`, and every later path-taking directive already name the same file. It is observable on the wire and in a device-side file listing: `alog demo` versus `alog /eMMC/applog/demo.log`. If firmware resolves only one of the two forms, the other three ports never create a readable recording.
+- Required doc updates: freeze one form under `### alog` in `directives.md` / `directives.zh.md`, then align the supplements. The node, java, cpp, and dotnet supplements already state which side they send. Done.
+- Validation notes: node behaviour is pinned by `node/tests/server.test.ts:198` and `:245`; the cpp helper by `cpp/tests/sdk_tests.cpp:5-8` and the rust helper by `rust/src/sdk.rs:1061-1064`, both for the helper rather than for the server path. No `alog` command reached a device on any port.
+- Follow-up: settle with firmware whether the recorder resolves a bare name. Then send one form from all seven ports, keep the compose helper for the read-back directives, and delete this entry.
+
+## The `replay` sub-object of `GET /health` has three shapes
+
+- Status: temporary
+- Affected languages: java (four keys of its own), dotnet (canonical keys with an always-present `retry_after_seconds`)
+- Shared surface: http, model
+- Scope: the `replay` object inside `GET /health` and `GET /api/v1/directives/replay/status`. Every port serializes both endpoints through one snapshot helper, so a difference here shows up twice.
+- Baseline: go `snapshotReplayState` (`go/cmd/server/controllers/api.go:910-927`) answers `{running, current_id, started_at, estimated_done_at, release_after, active}` and adds `retry_after_seconds` only while a replay still holds the port. python (`python/src/mkp_python/server.py:204-218`), rust (`rust/src/server.rs:325-341`), and node (`node/src/server.ts:757-775`) answer the same six keys with the same conditional.
+- Current difference:
+  - java `snapshotReplayState` (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:464-471`) answers `{running, id, estimated_done_at, release_after}`. The id key is `id` instead of `current_id`, and `started_at`, `active`, and `retry_after_seconds` are absent.
+  - dotnet `SerializeReplay` (`dotnet/src/MkpKit.Server/ServerApp.cs:639-648`) answers the canonical six keys but emits `retry_after_seconds` unconditionally, so the key is present with `null` while no replay blocks instead of being absent.
+- Reason: the java HTTP layer predates the frozen replay-state contract and kept the two keys its own client happened to read. Closing it is not a key rename: java has no `replayStartedAt` field to report (`ServerApp.java:66-69`), and its blocking test is inlined in `handleAplay` (`:373-381`) instead of being shared with the snapshot helper the way go, python, rust, and node share one. dotnet serializes a C# record, where a nullable field projects to a JSON key holding `null` unless the serializer is told to skip it.
+- User-visible impact: a client that reads `replay.active` to decide whether a replay window is open gets nothing usable from java and must fall back to `running` plus its own clock arithmetic. A client with a strict schema sees `null` on dotnet where the other four ports omit the key. `current_id` is simply absent from the java body, so a caller cannot learn the replaying id from `/health` on java; `replay/status` and the `acancel` response still carry it.
+- Required doc updates:
+  - `directives.md` / `directives.zh.md` — keep the canonical six-key snapshot documented as the contract for both endpoints.
+  - `java/directives.md` and `java/directives.zh.md` — state the four keys this port answers and link this entry. Done.
+  - `dotnet/directives.md` and `dotnet/directives.zh.md` — state that `retry_after_seconds` is always present here. Done.
+- Validation notes: Established by reading the snapshot helpers of all seven ports. java has no HTTP test at all, and the dotnet suite asserts only that the key appears (`dotnet/tests/MkpKit.Server.Tests/ServerTests.cs:227`), not that it is absent while idle. No replay ran against a device.
+- Follow-up: give java a `replayStartedAt` field plus the shared blocking helper, then answer the canonical six keys with `retry_after_seconds` conditional. On dotnet, emit `retry_after_seconds` only while a replay blocks, or declare the always-present key canonical in `directives.md` and adopt it on the other six. Remove this entry once every port answers one shape.
