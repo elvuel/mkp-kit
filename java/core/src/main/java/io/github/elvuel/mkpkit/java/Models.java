@@ -1,5 +1,6 @@
 package io.github.elvuel.mkpkit.java;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,14 @@ public final class Models {
     public record ActionDump(List<Object> actions, Map<String, Object> meta, JsonNode raw) {
     }
 
-    public record SerialPortStatus(String name, boolean portOpen, int syncOutputTimeoutMs, boolean transportConfigured) {
+    // These four keys ride inside GET /health, where every other port spells them in snake_case
+    // (go/serial_port_base.go, cpp/src/server.cpp). The default Jackson naming would emit camelCase,
+    // so the same health body would name the same fact two ways depending on the port.
+    public record SerialPortStatus(
+            @JsonProperty("name") String name,
+            @JsonProperty("port_open") boolean portOpen,
+            @JsonProperty("sync_output_timeout_ms") int syncOutputTimeoutMs,
+            @JsonProperty("transport_configured") boolean transportConfigured) {
     }
 
     public record LogOption(Integer width, Integer height, Integer stposx, Integer stposy) {

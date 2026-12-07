@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MkpKit.Models;
 
@@ -43,8 +44,11 @@ public sealed record FileSystem(string Error = "", FileNode? RootDir = null, Jso
 
 public sealed record ActionDump(JsonElement? Actions = null, JsonElement? Meta = null, JsonElement? Raw = null);
 
+// The four keys are part of the GET /health serial object, and every other port spells them in
+// snake_case (go/serial_port_base.go, cpp/src/server.cpp). Without these attributes
+// System.Text.Json emits camelCase, so the same health body named the same fact two ways.
 public sealed record SerialPortStatus(
-    string Name,
-    bool PortOpen,
-    int SyncOutputTimeoutMs,
-    bool TransportConfigured);
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("port_open")] bool PortOpen,
+    [property: JsonPropertyName("sync_output_timeout_ms")] int SyncOutputTimeoutMs,
+    [property: JsonPropertyName("transport_configured")] bool TransportConfigured);
