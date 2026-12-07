@@ -21,7 +21,15 @@ import type {
   WifiAutoOption
 } from "./models.js";
 
-function buildAlogDirective(logName: string, opt?: LogOption): string {
+/**
+ * Argument tail of the `alog` directive, without the leading directive name.
+ *
+ * The first token is always the device-side log path, so callers that hand the tail to
+ * `SFSerialPort.startRecording` (which prefixes `alog ` itself) and callers that build the
+ * whole directive stay on one composition path. Shared by the SDK helper, the controller,
+ * and the HTTP server so a server-created recording cannot drift from the SDK one.
+ */
+export function buildAlogArgs(logName: string, opt?: LogOption): string {
   const args: string[] = [composeLogFullpath(logName)];
   if (opt?.width !== undefined && opt.width > 0) {
     args.push("--width", String(opt.width));
@@ -35,7 +43,11 @@ function buildAlogDirective(logName: string, opt?: LogOption): string {
   if (opt?.stposy !== undefined && opt.stposy > -1) {
     args.push("--stposy", String(opt.stposy));
   }
-  return ["alog", ...args].join(" ");
+  return args.join(" ");
+}
+
+function buildAlogDirective(logName: string, opt?: LogOption): string {
+  return ["alog", buildAlogArgs(logName, opt)].join(" ");
 }
 
 export interface DirectiveTransport {
@@ -625,8 +637,7 @@ export function composeLogFullpath(logPath: string): string {
 }
 
 export async function startRecord(sfport: SFSerialPort, logName: string, opt?: LogOption): Promise<void> {
-  const directive = buildAlogDirective(logName, opt).replace(/^alog\s+/u, "");
-  await sfport.startRecording(directive);
+  await sfport.startRecording(buildAlogArgs(logName, opt));
 }
 
 export async function stopRecord(sfport: SFSerialPort): Promise<string> {

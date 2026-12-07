@@ -34,7 +34,7 @@ import {
   pixelsToM10Units,
   typeText
 } from "./helper.js";
-import { composeLogDirectory, composeLogFullpath, SFSerialPort } from "./sdk.js";
+import { buildAlogArgs, composeLogDirectory, composeLogFullpath, SFSerialPort } from "./sdk.js";
 
 const DEFAULT_CLICK_SLEEP_MS = 120;
 const DEFAULT_M10_STEP_MS = 8;
@@ -104,21 +104,17 @@ export class Controller {
     return composeLogFullpath(logPath);
   }
 
+  /**
+   * Start a recording through the shared `buildAlogArgs` composition.
+   *
+   * This method used to hand-build the directive with `--stx` / `--sty` and with no suppression
+   * rules, which contradicted the frozen contract in `directives.md` ("Sentinel: `-1` means not
+   * specified ... it suppresses `--stposx` / `--stposy`"): the firmware never saw `--stx`, and a
+   * `-1` sentinel was sent as a literal coordinate. Delegating keeps the controller, the SDK
+   * helper, and the HTTP server on one argument builder.
+   */
   async startRecord(logName: string, opt?: LogOption): Promise<void> {
-    const parts: string[] = [composeLogFullpath(logName)];
-    if (opt?.width !== undefined) {
-      parts.push("--width", String(opt.width));
-    }
-    if (opt?.height !== undefined) {
-      parts.push("--height", String(opt.height));
-    }
-    if (opt?.stposx !== undefined) {
-      parts.push("--stx", String(opt.stposx));
-    }
-    if (opt?.stposy !== undefined) {
-      parts.push("--sty", String(opt.stposy));
-    }
-    await this.sfport.startRecording(parts.join(" "));
+    await this.sfport.startRecording(buildAlogArgs(logName, opt));
   }
 
   async stopRecord(): Promise<string> {

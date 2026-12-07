@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { LogLength, MKPVersion, SerialPortStatus } from "../src/models.js";
-import { APP_VERSION, createServerApp, type ServerPort } from "../src/server.js";
+import { APP_VERSION, createServerApp, hostOs, type ServerPort } from "../src/server.js";
 
 class FakeServerPort implements ServerPort {
   openCalls = 0;
@@ -18,6 +18,8 @@ class FakeServerPort implements ServerPort {
   startReplayingCalls: Array<{ logName: string; delay: number }> = [];
   version: MKPVersion = { uver: "1.0.0", aver: "1.0.1" };
   length: LogLength = { seconds: 1, milsec: 250 };
+  /** When set, `startRecording` rejects with this message, simulating a device that refused the directive. */
+  startRecordingFailure = "";
   status: SerialPortStatus = {
     name: "COM_TEST",
     portOpen: true,
@@ -43,6 +45,9 @@ class FakeServerPort implements ServerPort {
 
   async startRecording(args = ""): Promise<void> {
     this.startRecordingCalls.push(args);
+    if (this.startRecordingFailure) {
+      throw new Error(this.startRecordingFailure);
+    }
   }
 
   async stopRecording(): Promise<string> {
@@ -184,8 +189,16 @@ test("server alog and astop persist a record", async () => {
     })
   );
   assert.equal(start.status, 200);
-  assert.equal(fake.startRecordingCalls[0], "demo");
+  const startBody = (await parseJson(start)) as Record<string, unknown>;
+  const sessionId = String(startBody.id);
+  // The recording file is named after the session id, and the normalized geometry travels with it:
+  // an omitted width / height becomes the 1920x1080 fallback instead of 0x0.
+  assert.equal(
+    fake.startRecordingCalls[0],
+    `/eMMC/applog/${sessionId}.log --width 1920 --height 1080 --stposx 0 --stposy 0`
+  );
   assert.equal(app.state.alogRunning, true);
+  assert.equal(app.state.alogStarted, true);
 
   const stop = await app.handle(
     new Request("http://localhost/api/v1/directives/astop", {
@@ -199,6 +212,92 @@ test("server alog and astop persist a record", async () => {
   const stopBody = (await parseJson(stop)) as Record<string, unknown>;
   assert.equal(stopBody.persisted, true);
   assert.equal(typeof stopBody.macro_record_id, "number");
+
+  // What astop stores must be the file the device was told to write, or atime / aplay look for a
+  // recording that never existed. `os` is the server host in the shared vocabulary, not
+  // `process.platform`.
+  const [stored] = app.state.listRecords(10);
+  assert.ok(stored);
+  assert.equal(stored.unique_id, sessionId);
+  assert.equal(stored.mkp_path, `/eMMC/applog/${sessionId}.log`);
+  assert.equal(stored.name, "demo");
+  assert.equal(stored.screen_width, 1920);
+  assert.equal(stored.screen_height, 1080);
+  assert.equal(stored.os, hostOs());
+});
+
+test("server alog forwards caller geometry and clamps the -1 sentinel", async () => {
+  const fake = new FakeServerPort();
+  const app = createTestApp({ sfport: fake });
+  const auth = authHeader(await issueToken(app));
+
+  const response = await app.handle(
+    new Request("http://localhost/api/v1/directives/alog", {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ log_name: "demo", width: 2560, height: 1440, stposx: -1, stposy: 60 })
+    })
+  );
+  assert.equal(response.status, 200);
+  const body = (await parseJson(response)) as Record<string, unknown>;
+  assert.equal(
+    fake.startRecordingCalls[0],
+    `/eMMC/applog/${String(body.id)}.log --width 2560 --height 1440 --stposx 0 --stposy 60`
+  );
+
+  // The sentinel never survives into the session, so the device command, the stored row, and a
+  // later aplay all agree on 0. Reading the row back through astop is the only way to see the
+  // normalized session, because it is private state.
+  const stop = await app.handle(
+    new Request("http://localhost/api/v1/directives/astop", { method: "POST", headers: auth })
+  );
+  assert.equal(stop.status, 200);
+  const [stored] = app.state.listRecords(10);
+  assert.ok(stored);
+  assert.equal(stored.start_point_x, 0);
+  assert.equal(stored.start_point_y, 60);
+  assert.equal(stored.screen_width, 2560);
+  assert.equal(stored.screen_height, 1440);
+});
+
+test("server alog releases the session when the device rejects the directive", async () => {
+  const fake = new FakeServerPort();
+  fake.startRecordingFailure = "serial write failed";
+  const app = createTestApp({ sfport: fake });
+  const auth = authHeader(await issueToken(app));
+
+  const failed = await app.handle(
+    new Request("http://localhost/api/v1/directives/alog", {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ log_name: "demo" })
+    })
+  );
+  assert.equal(failed.status, 500);
+  assert.deepEqual(await parseJson(failed), { ok: false, error: "serial write failed" });
+  // Without the rollback the port would answer 409 to every later alog.
+  assert.equal(app.state.alogRunning, false);
+  assert.equal(app.state.alogStarted, false);
+  assert.deepEqual(app.state.snapshotAlogState(), { running: false, started: false, current_id: "" });
+
+  fake.startRecordingFailure = "";
+  const retried = await app.handle(
+    new Request("http://localhost/api/v1/directives/alog", {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ log_name: "demo" })
+    })
+  );
+  assert.equal(retried.status, 200);
+  assert.equal(fake.startRecordingCalls.length, 2);
+});
+
+test("hostOs maps onto the go os vocabulary", () => {
+  assert.equal(hostOs("win32"), "windows");
+  assert.equal(hostOs("cygwin"), "windows");
+  assert.equal(hostOs("darwin"), "darwin");
+  assert.equal(hostOs("linux"), "linux");
+  assert.equal(hostOs("freebsd"), "unknown");
 });
 
 test("server list/get/delete records roundtrip", async () => {

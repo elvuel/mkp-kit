@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server as NodeServer, type Ser
 import { createRequire } from "node:module";
 
 import type { LogLength, MKPVersion, SerialPortStatus } from "./models.js";
-import { composeLogFullpath, newSFSerialPort } from "./sdk.js";
+import { buildAlogArgs, composeLogFullpath, newSFSerialPort } from "./sdk.js";
 
 const require = createRequire(import.meta.url);
 
@@ -660,6 +660,45 @@ function createRecordStore(settings: ServerSettings): RecordStore {
   return new UnavailableRecordStore();
 }
 
+/**
+ * Screen size stored when a request omits `width` / `height` or sends a non-positive one.
+ *
+ * Go asks the desktop (`robotgo.GetScreenSize`, go/cmd/server/controllers/api.go:353-355);
+ * Node has no display binding in its dependency set, so it falls back to the same constant
+ * the Rust and C++ ports store. See `alog records different screen sizes` in
+ * `docs/parity-exceptions.md`.
+ */
+export const FALLBACK_SCREEN_WIDTH = 1920;
+export const FALLBACK_SCREEN_HEIGHT = 1080;
+
+/**
+ * Operating system of the machine running this server, in the vocabulary every port stores in
+ * `macro_records.os`: `windows`, `linux`, or `darwin`; anything else is `unknown`.
+ *
+ * Go stores `runtime.GOOS` (go/cmd/server/controllers/api.go:365), whose Windows spelling is
+ * `windows` rather than Node's `win32`, so the mapping below is what keeps a client that groups
+ * recordings by host operating system from splitting one host into two buckets. The value always
+ * describes the server, never the caller.
+ */
+export function hostOs(platform: string = process.platform): string {
+  switch (platform) {
+    case "win32":
+    case "cygwin":
+      return "windows";
+    case "darwin":
+    case "linux":
+      return platform;
+    default:
+      return "unknown";
+  }
+}
+
+/** Coerce a JSON number to a non-negative integer, so `null`, `NaN`, and floats never reach storage. */
+function nonNegativeInt(value: number | undefined): number {
+  const parsed = Math.trunc(Number(value ?? 0));
+  return Number.isFinite(parsed) ? Math.max(parsed, 0) : 0;
+}
+
 export class APIState {
   readonly settings: ServerSettings;
   readonly sfport: ServerPort;
@@ -765,23 +804,61 @@ export class APIState {
     return verifyJWT(parts[1], this.settings.jwtSecret, this.settings.issuer).sub;
   }
 
+  /**
+   * Normalize an `alog` request once and claim the single recording session.
+   *
+   * The normalized session is what later goes to the device, into `macro_records`, and into the
+   * `aplay` read-back, so a stored start coordinate is always `>= 0` and a stored screen size is
+   * never zero. `alogStarted` stays false until the device has actually accepted the directive;
+   * only a started session may be persisted by `astop`.
+   */
   beginAlogSession(input: AlogRequest): AlogSession {
     const uniqueId = randomUUID().replace(/-/g, "").slice(0, 20);
+    const requestedWidth = nonNegativeInt(input.width);
+    const requestedHeight = nonNegativeInt(input.height);
+    // One missing axis replaces both, mirroring go/cmd/server/controllers/api.go:353-355.
+    const screen =
+      requestedWidth > 0 && requestedHeight > 0
+        ? { width: requestedWidth, height: requestedHeight }
+        : { width: FALLBACK_SCREEN_WIDTH, height: FALLBACK_SCREEN_HEIGHT };
     const session: AlogSession = {
       name: input.log_name.trim(),
       unique_id: uniqueId,
       mkp_path: composeLogFullpath(uniqueId),
-      start_point_x: Math.max(input.stposx ?? 0, 0),
-      start_point_y: Math.max(input.stposy ?? 0, 0),
-      screen_width: Math.max(input.width ?? 0, 0),
-      screen_height: Math.max(input.height ?? 0, 0),
-      os: process.platform
+      start_point_x: nonNegativeInt(input.stposx),
+      start_point_y: nonNegativeInt(input.stposy),
+      screen_width: screen.width,
+      screen_height: screen.height,
+      os: hostOs()
     };
     this.currentAlogSession = session;
     this.currentAlogId = uniqueId;
     this.alogRunning = true;
-    this.alogStarted = true;
+    this.alogStarted = false;
     return session;
+  }
+
+  /** Mark the claimed session as device-accepted. Ignored if a newer session already replaced it. */
+  markAlogStarted(uniqueId: string): void {
+    if (this.currentAlogId === uniqueId) {
+      this.alogStarted = true;
+    }
+  }
+
+  /**
+   * Release a session whose device handoff failed, so the port does not answer `409` forever.
+   *
+   * Mirrors the rollback in `go/cmd/server/controllers/api.go:394-406` and `AlogTracker::abort`
+   * in `cpp/src/server.cpp`: the id check keeps a slow failure from discarding a newer session.
+   */
+  abandonAlogSession(uniqueId: string): void {
+    if (this.currentAlogId !== uniqueId) {
+      return;
+    }
+    this.currentAlogSession = undefined;
+    this.currentAlogId = "";
+    this.alogRunning = false;
+    this.alogStarted = false;
   }
 
   finishAlogSession(): AlogSession | undefined {
@@ -978,7 +1055,24 @@ async function handleAlog(request: Request, state: APIState): Promise<Response> 
     return jsonResponse({ ok: false, error: "log_name is required" }, 400);
   }
   const session = state.beginAlogSession({ ...body, log_name: logName });
-  await state.sfport.startRecording(logName);
+  // The device-side file is named after the session id, not after `log_name`, which is only the
+  // human label stored with the record. Naming it here is what makes the path the device writes
+  // and the `mkp_path` persisted by `astop` the same file, so `atime` and a later `aplay` resolve
+  // to the recording instead of asking the device for a file that never existed.
+  try {
+    await state.sfport.startRecording(
+      buildAlogArgs(session.unique_id, {
+        width: session.screen_width,
+        height: session.screen_height,
+        stposx: session.start_point_x,
+        stposy: session.start_point_y
+      })
+    );
+  } catch (error) {
+    state.abandonAlogSession(session.unique_id);
+    return jsonResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+  state.markAlogStarted(session.unique_id);
   return jsonResponse({ ok: true, directive: "alog", id: session.unique_id, log_name: logName, status: "started" });
 }
 
