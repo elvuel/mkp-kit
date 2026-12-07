@@ -1,0 +1,32 @@
+# Normalize line endings: text files are stored with LF in the repository so that
+# Windows and Unix checkouts produce the same diff. Without this file every clone
+# inherits whatever core.autocrlf the developer happens to use, which has already
+# left a few tracked files with mixed or CRLF endings.
+* text=auto eol=lf
+
+# Shell entry points must stay LF even on Windows: a CRLF shebang breaks them on the
+# Linux CI runners, and `java/gradlew` is extension-less so auto-detection is the
+# only thing protecting it.
+*.sh text eol=lf
+gradlew text eol=lf
+
+# Windows batch scripts are the opposite: cmd.exe mis-parses LF-only files.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaries are never text: normalizing them corrupts the payload and produces huge
+# phantom diffs.
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.jar binary
+*.zip binary
+*.gz binary
+*.7z binary
+
+# Render diffs of the language files that need it (no behavioural effect).
+*.cs diff=csharp
+*.go diff=golang
