@@ -12,5 +12,13 @@ java/.gradle/
 java/.gradle-tmp*/
 java/**/build/
 
+# CMake build output at the repo root. cpp/.gitignore owns build dirs under
+# cpp/; /build/ catches a cmake run accidentally started from the repo root,
+# which has no CMakeLists.txt but still writes a cache. The two marker patterns
+# catch a cache generated into a nonstandard directory anywhere in the tree.
+/build/
+CMakeCache.txt
+CMakeFiles/
+
 # Disposable agent/session scratch dirs (see AGENTS.md > Skill Routing)
 .tmp_artifacts/
