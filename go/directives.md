@@ -45,7 +45,7 @@ This document keeps only Go-specific material:
 | `clean_dir` | `examples/directives/clean_dir/main.go` | `go run .\examples\directives\clean_dir` | Clean `/eMMC/applog/subdir1` |
 | `delete_file` | `examples/directives/delete_file/main.go` | `go run .\examples\directives\delete_file` | Delete `/eMMC/applog/uuu3.log` |
 | `join` | `examples/directives/join/main.go` | `go run .\examples\directives\join [ssid password]` | Connect to Wi‑Fi |
-| `wifi_auto` | `examples/directives/wifi_auto/main.go` | `go run .\examples\directives\wifi_auto [0|1]` | Query or set Wi‑Fi auto-connect |
+| `wifi_auto` | `examples/directives/wifi_auto/main.go` | `go run .\examples\directives\wifi_auto [0\|1]` | Query or set Wi‑Fi auto-connect |
 | `ahttpbase` | `examples/directives/ahttpbase/main.go` | `go run .\examples\directives\ahttpbase [http-base-url]` | Query or set the file-service base URL |
 | `ainsp` | `examples/directives/ainsp/main.go` | `go run .\examples\directives\ainsp` | Read basic log information |
 | `atime` | `examples/directives/atime/main.go` | `go run .\examples\directives\atime` | Read log duration |

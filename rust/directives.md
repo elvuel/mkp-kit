@@ -44,7 +44,7 @@ This document keeps only Rust-specific material:
 | `clean_dir` | `examples/directives/clean_dir/main.rs` | `cargo run --example clean_dir --quiet` | Clean directories |
 | `delete_file` | `examples/directives/delete_file/main.rs` | `cargo run --example delete_file --quiet` | Delete files |
 | `join` | `examples/directives/join/main.rs` | `cargo run --example join --quiet -- [ssid] [password]` | Connect to Wi‑Fi |
-| `wifi_auto` | `examples/directives/wifi_auto/main.rs` | `cargo run --example wifi_auto --quiet -- [0|1]` | Query or set Wi‑Fi auto-connect |
+| `wifi_auto` | `examples/directives/wifi_auto/main.rs` | `cargo run --example wifi_auto --quiet -- [0\|1]` | Query or set Wi‑Fi auto-connect |
 | `ahttpbase` | `examples/directives/ahttpbase/main.rs` | `cargo run --example ahttpbase --quiet -- [url]` | Query or set the file-service base URL |
 | `ainsp` | `examples/directives/ainsp/main.rs` | `cargo run --example ainsp --quiet` | Read basic log information |
 | `atime` | `examples/directives/atime/main.rs` | `cargo run --example atime --quiet` | Read log duration |

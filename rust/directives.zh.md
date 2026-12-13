@@ -44,7 +44,7 @@
 | `clean_dir` | `examples/directives/clean_dir/main.rs` | `cargo run --example clean_dir --quiet` | 清理目录 |
 | `delete_file` | `examples/directives/delete_file/main.rs` | `cargo run --example delete_file --quiet` | 删除文件 |
 | `join` | `examples/directives/join/main.rs` | `cargo run --example join --quiet -- [ssid] [password]` | 连接指定 Wi‑Fi |
-| `wifi_auto` | `examples/directives/wifi_auto/main.rs` | `cargo run --example wifi_auto --quiet -- [0|1]` | 查询或设置 Wi‑Fi 自动连接 |
+| `wifi_auto` | `examples/directives/wifi_auto/main.rs` | `cargo run --example wifi_auto --quiet -- [0\|1]` | 查询或设置 Wi‑Fi 自动连接 |
 | `ahttpbase` | `examples/directives/ahttpbase/main.rs` | `cargo run --example ahttpbase --quiet -- [url]` | 查询或设置文件服务基地址 |
 | `ainsp` | `examples/directives/ainsp/main.rs` | `cargo run --example ainsp --quiet` | 读取日志基础信息 |
 | `atime` | `examples/directives/atime/main.rs` | `cargo run --example atime --quiet` | 读取日志时长 |

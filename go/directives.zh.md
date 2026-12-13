@@ -45,7 +45,7 @@
 | `clean_dir` | `examples/directives/clean_dir/main.go` | `go run .\examples\directives\clean_dir` | 清空 `/eMMC/applog/subdir1` |
 | `delete_file` | `examples/directives/delete_file/main.go` | `go run .\examples\directives\delete_file` | 删除 `/eMMC/applog/uuu3.log` |
 | `join` | `examples/directives/join/main.go` | `go run .\examples\directives\join [ssid password]` | 连接指定 Wi‑Fi |
-| `wifi_auto` | `examples/directives/wifi_auto/main.go` | `go run .\examples\directives\wifi_auto [0|1]` | 查询或设置 Wi‑Fi 自动连接 |
+| `wifi_auto` | `examples/directives/wifi_auto/main.go` | `go run .\examples\directives\wifi_auto [0\|1]` | 查询或设置 Wi‑Fi 自动连接 |
 | `ahttpbase` | `examples/directives/ahttpbase/main.go` | `go run .\examples\directives\ahttpbase [http-base-url]` | 查询或设置文件服务基地址 |
 | `ainsp` | `examples/directives/ainsp/main.go` | `go run .\examples\directives\ainsp` | 读取日志基础信息 |
 | `atime` | `examples/directives/atime/main.go` | `go run .\examples\directives\atime` | 读取日志时长 |
