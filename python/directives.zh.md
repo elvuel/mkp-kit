@@ -13,6 +13,7 @@
 - [常见异常与调试](#常见异常与调试)
 - [返回结构索引](#返回结构索引)
 - [Controller / HTTP API / CLI 对照](#controller--http-api--cli-对照)
+- [MCP Server 工具对照](#mcp-server-工具对照)
 - [注意事项](#注意事项)
 
 ## 文档定位
@@ -44,7 +45,7 @@
 | `clean_dir` | `examples/directives/clean_dir.py` | `python -m examples.directives.clean_dir` | 清理目录 |
 | `delete_file` | `examples/directives/delete_file.py` | `python -m examples.directives.delete_file` | 删除文件 |
 | `join` | `examples/directives/join.py` | `python -m examples.directives.join [ssid] [password]` | 连接指定 Wi‑Fi |
-| `wifi_auto` | `examples/directives/wifi_auto.py` | `python -m examples.directives.wifi_auto [0|1]` | 查询或设置 Wi‑Fi 自动连接 |
+| `wifi_auto` | `examples/directives/wifi_auto.py` | `python -m examples.directives.wifi_auto [0\|1]` | 查询或设置 Wi‑Fi 自动连接 |
 | `ahttpbase` | `examples/directives/ahttpbase.py` | `python -m examples.directives.ahttpbase [url]` | 查询或设置文件服务基地址 |
 | `ainsp` | `examples/directives/ainsp.py` | `python -m examples.directives.ainsp` | 读取日志基础信息 |
 | `atime` | `examples/directives/atime.py` | `python -m examples.directives.atime` | 读取日志时长 |
@@ -111,6 +112,38 @@
 - CLI：`src/mkp_python/cli.py`
 - file server：`mkp-file-server`
 - converter：`mkp-converter` / `mkp-log2json` / `mkp-json2log`
+
+## MCP Server 工具对照
+
+MCP 表面（`src/mkp_python/mcp_server/`，可选 `mcp` extra，入口 `mkp-mcp`）复用 directive 语义，不新增 directive 行为，只有一个已记录的例外：`mkp_replay_wait` 上报 `directive: replay_wait`，该名称是为信封而虚构的，因为线路上并不存在「回放进度」指令。其余工具要么下发已有 directive，要么只读本地状态。目前仅 Python 实现。
+
+| 工具 | Directive | 处理函数 |
+|---|---|---|
+| `mkp_status` | `status` | `impl_status`：等同 `GET /health` 再加 `directive` 字段 |
+| `mkp_version` | `aversion` | `impl_version` |
+| `mkp_sn` | `sn` | `impl_sn` |
+| `mkp_list_ports` | —（本地位枚举） | `impl_list_ports`：额外返回 `mkp_usb_vid` / `mkp_usb_pid` |
+| `mkp_fs_list` | `list_dir` | `impl_fs_list`：增加 `max_depth` / `max_nodes` 上限 |
+| `mkp_macro_list` | `list` | `impl_macro_list`：等同 `GET /api/v1/directives/list`，`limits` 夹到 `1..10` |
+| `mkp_record_start` | `alog` | `impl_record_start`：等同 `POST /api/v1/directives/alog`，并发开始返回 `StateConflictError` |
+| `mkp_record_stop` | `astop` | `impl_record_stop`：等同 `POST /api/v1/directives/astop`，含 `persisted` / `persist_error` 规则 |
+| `mkp_cancel` | `acancel` | `impl_cancel`：等同 `POST /api/v1/directives/acancel`，仅清除回放窗口 |
+| `mkp_replay_status` | `replay_status` | `impl_replay_status`：等同 `GET /api/v1/directives/replay/status`，不下发指令 |
+| `mkp_replay_start` | `aplay` | `impl_replay_start`：等同 `POST /api/v1/directives/aplay/{record_id}`，含回放窗口冲突与光标搬运 |
+| `mkp_replay_wait` | —（无 directive，仅读回放窗口） | `impl_replay_wait` 加 `server.py` 中的等待循环：不下发任何指令，发送 MCP 进度通知 |
+| `mkp_fs_delete` | `delete_file` | `impl_fs_delete`：无 HTTP 端点；拒绝空路径，由 SDK 补 `.log` 并回显实际路径 |
+| `mkp_fs_clean` | `clean_dir` | `impl_fs_clean`：无 HTTP 端点；拒绝空路径，相对路径按 `mkp_fs_list` 规则展开 |
+| `mkp_mouse` | `m10` | `impl_mouse`：无 HTTP 端点；相对位移，由 `action` 决定实际下发哪些旋钮 |
+| `mkp_key` | `kpad` | `impl_key`：无 HTTP 端点；`tap` / `down` / `up` / `release_all`，按住状态属于进程状态 |
+| `mkp_record_delete` | `record_delete` | `impl_record_delete`：镜像 `DELETE /api/v1/directives/records/{record_id}`；先删设备文件再删记录行，仅在记录行带有设备路径时返回 `file_deleted` |
+
+- 失败以 `{"ok": false, "directive": "<工具名>", "error": ..., "error_type": ...}` 返回，而不是跨协议抛异常；SDK 附带诊断时 `notes` 会带出 `.mkp-debug/` 采集路径，没有可执行建议时省略 `hint`。
+- 只有 `mkp_fs_list` 扩展了 directive 契约：深度与节点数上限，以及用 `truncated` / `contents_truncated` 表明列表不完整。`list_dir` 本身不变。
+- P0 工具为只读。P1 新增异步录制路径（`alog` / `astop` / `acancel`），P2 新增回放（`aplay`）、破坏性文件清理（`delete_file` / `clean_dir`）与输入注入（`m10` / `kpad`），这些工具标注为 `mutate` 或 `destructive` 而非只读：客户端据此确认的是注解而不是阶段名。`mkp_replay_wait` 是 P2 中唯一保持只读的工具，因为它只读端口的回放窗口，不下发任何指令。P3 新增记录库删除（`record_delete`），与其文件版孪生工具 `mkp_fs_delete` 一样标注为 `destructive`。
+- 仍不可从 MCP 访问的 directive：`join`、`wifi_auto`、`ahttpbase`、`ainsp`、`alive`、`adumj`、`aget`、`aput`、`ajson2log`。
+- `alog` / `astop` / `acancel` / `aplay` 的 HTTP 语义保持不变；唯一的形态差异是 HTTP `409` 变为携带 `error_type: "StateConflictError"` 的 `ok: false` 信封（`aplay` 还额外带上端点自身的 `retry_after_seconds` / `estimated_done_at` / `release_after`），因为 MCP 没有状态码。
+- `delete_file`、`clean_dir`、`m10`、`kpad` 完全没有 HTTP 端点，因此这四个工具的唯一基线是 SDK helper 与其示例。该情况已作为奇偶例外记录，而不是当作「没有契约」。
+- 详见 [`./mcp-server.zh.md`](./mcp-server.zh.md)；跨语言契约见 [`../docs/mcp-server-spec.md`](../docs/mcp-server-spec.md)；奇偶例外记录见 [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md)。
 
 ## 注意事项
 

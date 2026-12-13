@@ -13,6 +13,7 @@ English | [中文](./directives.zh.md) | [Shared Command Reference](../directive
 - [Common Exceptions and Debugging](#common-exceptions-and-debugging)
 - [Response Model Index](#response-model-index)
 - [Controller HTTP API and CLI Mapping](#controller-http-api-and-cli-mapping)
+- [MCP Server Tool Mapping](#mcp-server-tool-mapping)
 - [Notes](#notes)
 
 ## Document Scope
@@ -44,7 +45,7 @@ This document keeps only Python-specific material:
 | `clean_dir` | `examples/directives/clean_dir.py` | `python -m examples.directives.clean_dir` | Clean directories |
 | `delete_file` | `examples/directives/delete_file.py` | `python -m examples.directives.delete_file` | Delete files |
 | `join` | `examples/directives/join.py` | `python -m examples.directives.join [ssid] [password]` | Connect to Wi‑Fi |
-| `wifi_auto` | `examples/directives/wifi_auto.py` | `python -m examples.directives.wifi_auto [0|1]` | Query or set Wi‑Fi auto-connect |
+| `wifi_auto` | `examples/directives/wifi_auto.py` | `python -m examples.directives.wifi_auto [0\|1]` | Query or set Wi‑Fi auto-connect |
 | `ahttpbase` | `examples/directives/ahttpbase.py` | `python -m examples.directives.ahttpbase [url]` | Query or set the file-service base URL |
 | `ainsp` | `examples/directives/ainsp.py` | `python -m examples.directives.ainsp` | Read basic log information |
 | `atime` | `examples/directives/atime.py` | `python -m examples.directives.atime` | Read log duration |
@@ -111,6 +112,38 @@ This is one of the strongest Python-specific troubleshooting features compared w
 - CLI: `src/mkp_python/cli.py`
 - file server: `mkp-file-server`
 - converter tools: `mkp-converter` / `mkp-log2json` / `mkp-json2log`
+
+## MCP Server Tool Mapping
+
+The MCP surface (`src/mkp_python/mcp_server/`, optional `mcp` extra, entry point `mkp-mcp`) reuses directive semantics and adds no new directive behavior, with one documented exception: `mkp_replay_wait` reports `directive: replay_wait`, a name invented for the envelope because there is no replay-progress directive on the wire. Everything else sends an existing directive or reads local state. It is currently Python-only.
+
+| Tool | Directive | Handler |
+|---|---|---|
+| `mkp_status` | `status` | `impl_status` — mirrors `GET /health` plus the `directive` key |
+| `mkp_version` | `aversion` | `impl_version` |
+| `mkp_sn` | `sn` | `impl_sn` |
+| `mkp_list_ports` | — (local enumeration) | `impl_list_ports` — also returns `mkp_usb_vid` / `mkp_usb_pid` |
+| `mkp_fs_list` | `list_dir` | `impl_fs_list` — adds `max_depth` / `max_nodes` bounding |
+| `mkp_macro_list` | `list` | `impl_macro_list` — mirrors `GET /api/v1/directives/list`, `limits` clamped to `1..10` |
+| `mkp_record_start` | `alog` | `impl_record_start` — mirrors `POST /api/v1/directives/alog`; concurrent start answers `StateConflictError` |
+| `mkp_record_stop` | `astop` | `impl_record_stop` — mirrors `POST /api/v1/directives/astop`, including the `persisted` / `persist_error` rules |
+| `mkp_cancel` | `acancel` | `impl_cancel` — mirrors `POST /api/v1/directives/acancel`; clears the replay window only |
+| `mkp_replay_status` | `replay_status` | `impl_replay_status` — mirrors `GET /api/v1/directives/replay/status`, sends no directive |
+| `mkp_replay_start` | `aplay` | `impl_replay_start` — mirrors `POST /api/v1/directives/aplay/{record_id}`, including the replay-window conflict and the cursor warp |
+| `mkp_replay_wait` | — (no directive; reads the replay window) | `impl_replay_wait` plus the wait loop in `server.py` — sends nothing, emits MCP progress notifications |
+| `mkp_fs_delete` | `delete_file` | `impl_fs_delete` — no HTTP endpoint; blank path rejected, the SDK composes `.log` and the effective path is echoed |
+| `mkp_fs_clean` | `clean_dir` | `impl_fs_clean` — no HTTP endpoint; blank path rejected, relative paths expand like `mkp_fs_list` |
+| `mkp_mouse` | `m10` | `impl_mouse` — no HTTP endpoint; relative deltas, `action` selects the knobs that are set |
+| `mkp_key` | `kpad` | `impl_key` — no HTTP endpoint; `tap` / `down` / `up` / `release_all`, held keys are process state |
+| `mkp_record_delete` | `record_delete` | `impl_record_delete` — mirrors `DELETE /api/v1/directives/records/{record_id}`; device file first and row second, `file_deleted` only when the row names a device path |
+
+- Failures are returned as `{"ok": false, "directive": "<tool name>", "error": ..., "error_type": ...}` instead of raising across the wire; `notes` carries the `.mkp-debug/` capture path when the SDK attached one, and `hint` is omitted when there is nothing actionable.
+- Only `mkp_fs_list` extends a directive contract: the depth and node budget, plus `truncated` / `contents_truncated` to say that the listing is incomplete. `list_dir` itself is unchanged.
+- P0 tools are read-only. P1 added the asynchronous recording path (`alog` / `astop` / `acancel`) and P2 added replay (`aplay`), destructive file cleanup (`delete_file` / `clean_dir`) and input injection (`m10` / `kpad`); those tools are annotated `mutate` or `destructive` rather than read-only, and the annotation, not the phase, is what a client uses to gate them. `mkp_replay_wait` is the one P2 tool that stays read-only, because it reads the port's replay window and sends nothing. P3 added the record-store delete (`record_delete`), annotated `destructive` like its file twin `mkp_fs_delete`.
+- Directives still unreachable from MCP: `join`, `wifi_auto`, `ahttpbase`, `ainsp`, `alive`, `adumj`, `aget`, `aput`, `ajson2log`.
+- `alog` / `astop` / `acancel` / `aplay` keep their HTTP meanings unchanged; the only shape difference is that HTTP `409` becomes an `ok: false` envelope carrying `error_type: "StateConflictError"` — plus, for `aplay`, the endpoint's own `retry_after_seconds` / `estimated_done_at` / `release_after` — since MCP has no status codes.
+- `delete_file`, `clean_dir`, `m10` and `kpad` have no HTTP endpoint at all, so the SDK helper and its example are the only baseline for those four tools. That is recorded as a parity exception rather than treated as an absence of contract.
+- Details: [`./mcp-server.md`](./mcp-server.md). Cross-language contract: [`../docs/mcp-server-spec.md`](../docs/mcp-server-spec.md). Parity entry: [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md).
 
 ## Notes
 

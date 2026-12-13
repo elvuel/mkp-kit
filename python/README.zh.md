@@ -44,6 +44,7 @@ pip install -e .[dev]
 
 - Python `>= 3.12`
 - 主要依赖：`pyserial`、`fastapi`、`uvicorn`、`sqlalchemy`、`PyJWT`、`httpx`、`typer`
+- 可选 extra：`mcp`（面向 AI agent 的 MCP 服务器，见 [`./mcp-server.zh.md`](./mcp-server.zh.md)）、`dev`（测试）
 
 ## 快速开始
 
@@ -140,6 +141,16 @@ mkp-log2json -f .\sample.log -o .\sample.json
 mkp-file-server --root .\file_root --port 8080
 ```
 
+### MCP Server
+
+```powershell
+pip install -e .[mcp]
+$env:MKP_SF_PORT = "COM5"
+mkp-mcp
+```
+
+P0 + P1 + P2 + P3 通过 `stdio` 暴露十七个工具：P0 的六个只读工具 `mkp_status`、`mkp_version`、`mkp_sn`、`mkp_list_ports`、`mkp_fs_list`、`mkp_macro_list`；P1 的四个录制工具 `mkp_record_start`（`alog`）、`mkp_record_stop`（`astop`）、`mkp_cancel`（`acancel`）、`mkp_replay_status`；以及 P2 的六个工具 `mkp_replay_start`（`aplay`）、`mkp_replay_wait`、`mkp_fs_delete`（`delete_file`）、`mkp_fs_clean`（`clean_dir`）、`mkp_mouse`（`m10`）、`mkp_key`（`kpad`），以及 P3 的 `mkp_record_delete`（`record_delete`）。P2 增加了回放与服务器侧等待工具 `mkp_replay_wait`（链路上并没有回放进度 directive）、会拒绝空路径而不会默认清空工作目录根的破坏性文件清理，以及鼠标/键盘注入；破坏性工具带 `destructive` 注解，便于客户端拦截。P3 增加记录库删除：`mkp_record_delete` 删除 `mkp_fs_delete` 有意保留的 `MacroRecord` 记录行，先删设备文件再删记录行。另有 `mkp://tools` 与 `mkp://directives` 两个资源。所有工具都复用 HTTP 服务器的 `{"ok": bool, ...}` 信封，`mkp-mcp --print-spec` 可打印机器可读契约。说明文档：[`./mcp-server.zh.md`](./mcp-server.zh.md)。
+
 ## 仓库结构
 
 以下路径均相对于 `mkp-kit/python/`。
@@ -152,8 +163,10 @@ mkp-file-server --root .\file_root --port 8080
 | `src/mkp_python/controller.py` | 更高层代理与业务能力 |
 | `src/mkp_python/server.py` | FastAPI HTTP server |
 | `src/mkp_python/cli.py` | Typer CLI |
+| `src/mkp_python/mcp_server/` | 面向 AI agent 的 MCP 服务器（可选 `mcp` extra） |
 | `examples/` | `m10` / `kpad` / directive 示例 |
 | `directives.zh.md` | Python 版 directive 补充说明 |
+| `mcp-server.zh.md` | MCP 服务器说明（P0 + P1 + P2 + P3 工具、资源、信封） |
 
 ## Python 特有注意事项
 

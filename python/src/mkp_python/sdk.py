@@ -6,6 +6,7 @@ import os
 import queue
 import threading
 import time
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -75,6 +76,26 @@ def _preview_text(data: str, max_lines: int = 3, max_chars: int = 180) -> str:
     parts = [line.strip() for line in data.replace("\r", "").splitlines() if line.strip()]
     preview = " | ".join(parts[:max_lines])
     return preview if len(preview) <= max_chars else preview[: max_chars - 3] + "..."
+
+
+# Diagnostic redaction. A caller that handles a secret it cannot afford to see
+# again - an MCP server joining a Wi-Fi network, say - registers the value on the
+# port, and every serial debug capture plus the status snapshot then render it as
+# REDACTED_SECRET. Nothing is redacted until a caller registers something, so the
+# diagnostic fidelity every other SDK consumer relies on stays exactly as before.
+REDACTED_SECRET = "[redacted]"
+
+
+def scrub_secrets(text: str, secrets: Iterable[str]) -> str:
+    """Replace every registered secret in ``text``, longest first.
+
+    Longest-first matters: with both ``hunter2`` and ``hunter2023`` registered, a
+    shorter-first pass would leave ``[redacted]023`` behind.
+    """
+    scrubbed = text or ""
+    for secret in sorted({item for item in secrets if item}, key=len, reverse=True):
+        scrubbed = scrubbed.replace(secret, REDACTED_SECRET)
+    return scrubbed
 
 
 def _summarize_debug_capture(
@@ -171,6 +192,7 @@ class SerialPort:
         self._last_sync_output = ""
         self._last_sync_directive = ""
         self._last_sync_output_at: datetime | None = None
+        self._redacted_secrets: dict[str, int] = {}
 
     def open(self) -> None:
         with self._lock:
@@ -199,6 +221,35 @@ class SerialPort:
         self._last_sync_directive = directive
         self._last_sync_output = output
         self._last_sync_output_at = datetime.now(timezone.utc)
+
+    def register_secret(self, *secrets: str) -> None:
+        """Mark values that must never appear in a diagnostic or snapshot.
+
+        Counts are per value, so two callers holding the same secret each keep it
+        redacted until the last one unregisters. Callers register for the duration
+        of one directive exchange and unregister in a ``finally`` block.
+        """
+        with self._state_lock:
+            for secret in secrets:
+                if secret:
+                    self._redacted_secrets[secret] = self._redacted_secrets.get(secret, 0) + 1
+
+    def unregister_secret(self, *secrets: str) -> None:
+        with self._state_lock:
+            for secret in secrets:
+                remaining = self._redacted_secrets.get(secret, 0) - 1
+                if remaining > 0:
+                    self._redacted_secrets[secret] = remaining
+                else:
+                    self._redacted_secrets.pop(secret, None)
+
+    def redact(self, text: str) -> str:
+        """Apply the currently registered secrets to ``text``."""
+        with self._state_lock:
+            secrets = list(self._redacted_secrets)
+        if not secrets:
+            return text or ""
+        return scrub_secrets(text, secrets)
 
     def _write_debug_capture(self, kind: str, directive: str, raw_output: str = "", *, parsed_output: str | None = None, error: BaseException | None = None) -> str | None:
         try:
@@ -241,7 +292,7 @@ class SerialPort:
                 lines += ["", "[last_sync_output]", self._last_sync_output]
             if error is not None:
                 lines += ["", "[error]", f"{type(error).__name__}: {error}"]
-            path.write_text("\n".join(lines), encoding="utf-8")
+            path.write_text(self.redact("\n".join(lines)), encoding="utf-8")
             return str(path)
         except Exception:
             return None
@@ -423,13 +474,19 @@ class SerialPort:
             read_loop_running=self._read_loop_running,
             sync_output_enabled=self.sync_output_enabled,
             sync_output_timeout_ms=int(self.sync_output_timeout * 1000),
-            current_sync_directive=self._sync_directive,
+            current_sync_directive=self.redact(self._sync_directive),
             sync_output_ignored=self._sync_ignored,
             async_marked=False,
             last_read_at=self._last_read_at.isoformat() if self._last_read_at else None,
             last_read_error=self._last_read_error,
             last_read_error_at=self._last_read_error_at.isoformat() if self._last_read_error_at else None,
         )
+
+
+# USB identity of the MKP USB-serial bridge; check_sf_serial_port() and the MCP
+# port-listing tool share these constants so detection can never drift apart.
+MKP_USB_VID = "1A86"
+MKP_USB_PID = "55D3"
 
 
 SFSerialPort = SerialPort
@@ -439,8 +496,8 @@ def new_sf_serial_port() -> SFSerialPort:
     init_parsers()
     sp = SFSerialPort()
     sp.name = "COM3"
-    sp.vid = "1A86"
-    sp.pid = "55D3"
+    sp.vid = MKP_USB_VID
+    sp.pid = MKP_USB_PID
     sp.serial_num = "5ABA089859"
     sp.product = "USB-Enhanced-SERIAL CH343 (COM3)"
     sp.is_usb = True
@@ -451,7 +508,7 @@ def check_sf_serial_port() -> str:
     for port in list_ports.comports():
         vid = f"{port.vid:04X}" if port.vid is not None else ""
         pid = f"{port.pid:04X}" if port.pid is not None else ""
-        if vid == "1A86" and pid == "55D3":
+        if vid == MKP_USB_VID and pid == MKP_USB_PID:
             return port.device
     raise RuntimeError("failed to auto-detect SF serial port")
 

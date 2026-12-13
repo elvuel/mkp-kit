@@ -29,7 +29,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3.5"]
+mcp = ["mcp>=1.30,<3"]
+dev = ["pytest>=8.3.5", "mcp>=1.30,<3"]
 
 [project.urls]
 Homepage = "https://github.com/elvuel/mkp-kit/tree/main/python"
@@ -39,6 +40,7 @@ Issues = "https://github.com/elvuel/mkp-kit/issues"
 [project.scripts]
 mkp = "mkp_python.cli:main"
 mkp-server = "mkp_python.server:main"
+mkp-mcp = "mkp_python.mcp_server.server:main"
 mkp-converter = "mkp_python.converter_cli:main"
 mkp-json2log = "mkp_python.converter_cli:main_json2log"
 mkp-log2json = "mkp_python.converter_cli:main_log2json"

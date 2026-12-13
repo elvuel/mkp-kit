@@ -44,6 +44,7 @@ Current `pyproject.toml` requirements:
 
 - Python `>= 3.12`
 - main dependencies: `pyserial`, `fastapi`, `uvicorn`, `sqlalchemy`, `PyJWT`, `httpx`, `typer`
+- optional extras: `mcp` (the MCP server for AI agents, see [`./mcp-server.md`](./mcp-server.md)), `dev` (tests)
 
 ## Quick Start
 
@@ -140,6 +141,16 @@ mkp-log2json -f .\sample.log -o .\sample.json
 mkp-file-server --root .\file_root --port 8080
 ```
 
+### MCP Server
+
+```powershell
+pip install -e .[mcp]
+$env:MKP_SF_PORT = "COM5"
+mkp-mcp
+```
+
+P0 + P1 + P2 + P3 expose seventeen tools over `stdio`: the six read-only P0 tools `mkp_status`, `mkp_version`, `mkp_sn`, `mkp_list_ports`, `mkp_fs_list`, `mkp_macro_list`; the four P1 recording tools `mkp_record_start` (`alog`), `mkp_record_stop` (`astop`), `mkp_cancel` (`acancel`), `mkp_replay_status`; and the six P2 tools `mkp_replay_start` (`aplay`), `mkp_replay_wait`, `mkp_fs_delete` (`delete_file`), `mkp_fs_clean` (`clean_dir`), `mkp_mouse` (`m10`), `mkp_key` (`kpad`), plus the P3 tool `mkp_record_delete` (`record_delete`). P2 adds replay plus a server-side `mkp_replay_wait` (there is no replay-progress directive on the wire), destructive device-file cleanup that rejects a blank path instead of defaulting to the working-directory root, and mouse / keyboard injection; the destructive tools carry the `destructive` annotation so a client can gate them. P3 adds the record-store delete: `mkp_record_delete` removes the `MacroRecord` row that `mkp_fs_delete` deliberately leaves behind, device file first and row second. Two resources, `mkp://tools` and `mkp://directives`, complete the surface. Every tool answers with the same `{"ok": bool, ...}` envelope the HTTP server uses, and `mkp-mcp --print-spec` prints the machine-readable contract. Guide: [`./mcp-server.md`](./mcp-server.md).
+
 ## Repository Layout
 
 All paths below are relative to `mkp-kit/python/`.
@@ -152,8 +163,10 @@ All paths below are relative to `mkp-kit/python/`.
 | `src/mkp_python/controller.py` | higher-level orchestration layer |
 | `src/mkp_python/server.py` | FastAPI HTTP server |
 | `src/mkp_python/cli.py` | Typer CLI |
+| `src/mkp_python/mcp_server/` | MCP server for AI agents (optional `mcp` extra) |
 | `examples/` | `m10` / `kpad` / directive examples |
 | `directives.md` | Python directive supplement |
+| `mcp-server.md` | MCP server guide (P0 + P1 + P2 + P3 tools, resources, envelope) |
 
 ## Python-Specific Notes
 

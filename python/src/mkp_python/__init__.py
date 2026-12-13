@@ -29,6 +29,8 @@ from .parser import (
     get_raw_directive_output_parser,
 )
 from .sdk import (
+    MKP_USB_PID,
+    MKP_USB_VID,
     Controller,
     DirectiveTimeoutError,
     SerialPort,

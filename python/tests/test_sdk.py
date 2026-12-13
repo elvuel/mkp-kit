@@ -364,3 +364,69 @@ def test_send_directive_timeout_writes_debug_capture(tmp_path: Path, monkeypatch
     notes = getattr(excinfo.value, "__notes__", [])
     assert any("serial summary:" in note for note in notes)
     assert any("serial debug saved to" in note for note in notes)
+
+
+def test_registered_secret_is_scrubbed_from_the_debug_capture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The capture is the one artifact this SDK writes that outlives the process.
+
+    A timeout capture embeds the directive line, the pending read buffer and the last
+    sync output, so a credential sent on that link would otherwise be saved to disk and
+    then quoted back through the exception notes. Registration is per caller and the
+    default stays unredacted, so every other SDK consumer keeps full fidelity.
+    """
+    monkeypatch.setenv("MKP_DEBUG_SERIAL_DIR", str(tmp_path))
+    sfport = sdk.SerialPort()
+    sfport.name = "COM_TEST"
+    secret = "hunter2023"
+    directive = f"join mkp-lab {secret}"
+    monkeypatch.setattr(sfport, "send_directive", lambda text, timeout=None: f"{text}\n<EOF>\n")
+    sfport.register_secret(secret)
+    try:
+        with pytest.raises(Exception):
+            sfport.send_parsed(directive, timeout=0.1)
+    finally:
+        sfport.unregister_secret(secret)
+
+    captures = list(tmp_path.glob("*_parse_failed_*.log"))
+    assert len(captures) == 1
+    content = captures[0].read_text(encoding="utf-8")
+    assert secret not in content
+    assert f"join mkp-lab {sdk.REDACTED_SECRET}" in content
+
+
+def test_snapshot_status_scrubs_a_registered_secret_from_the_in_flight_directive() -> None:
+    sfport = sdk.SerialPort()
+    sfport.name = "COM_TEST"
+    secret = "hunter2023"
+    sfport._sync_directive = f"join mkp-lab {secret}"
+    assert secret in sfport.snapshot_status().current_sync_directive, "default keeps diagnostics"
+    sfport.register_secret(secret)
+    try:
+        assert sdk.REDACTED_SECRET in sfport.snapshot_status().current_sync_directive
+    finally:
+        sfport.unregister_secret(secret)
+    assert secret in sfport.snapshot_status().current_sync_directive
+
+
+def test_scrub_secrets_replaces_the_longest_secret_first() -> None:
+    scrubbed = sdk.scrub_secrets("hunter2023 and hunter2", ["hunter2", "hunter2023"])
+    assert scrubbed == f"{sdk.REDACTED_SECRET} and {sdk.REDACTED_SECRET}"
+    assert sdk.scrub_secrets("join mkp-lab hunter2023", []) == "join mkp-lab hunter2023"
+    assert sdk.scrub_secrets("", ["hunter2023"]) == ""
+
+
+def test_secret_registration_is_refcounted_per_value() -> None:
+    sfport = sdk.SerialPort()
+    sfport.name = "COM_TEST"
+    sfport.register_secret("hunter2023")
+    sfport.register_secret("hunter2023")
+    try:
+        sfport.unregister_secret("hunter2023")
+        # A second caller still holds it, so it stays redacted until the last release.
+        assert sfport.redact("hunter2023") == sdk.REDACTED_SECRET
+    finally:
+        sfport.unregister_secret("hunter2023")
+    assert sfport.redact("hunter2023") == "hunter2023"
+    sfport.unregister_secret("never-registered")
+    assert sfport.redact("never-registered") == "never-registered"
+
