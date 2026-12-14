@@ -22,3 +22,6 @@ CMakeFiles/
 
 # Disposable agent/session scratch dirs (see AGENTS.md > Skill Routing)
 .tmp_artifacts/
+
+# Python bytecode caches written by running scripts or tests anywhere in the tree.
+__pycache__/

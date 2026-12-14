@@ -71,6 +71,7 @@ For shared directive semantics, use [`directives.md`](./directives.md).
 - `dotnet/`: .NET SDK, CLI, client, server, converter, file server, examples, and language-specific supplement docs
 - `java/`: Java SDK, parser, serial transport, helpers, controller, examples, and language-specific supplement docs
 - `docs/`: repo-level governance, research, and maintenance notes, plus the shared images used by the root READMEs (`docs/assets/`)
+- `trajectory-collector/`: browser-based human mouse-trajectory collector that records movement features, exports a session motion profile (`mkp-motion-profile/1`) for synthesizing feature-conforming `m10` moves, and drives a real MKP device to validate a saved profile through a local bridge (`device_bridge.py`)
 
 ## Documentation Strategy
 

@@ -71,6 +71,7 @@
 - `dotnet/`：.NET 版 SDK / CLI / client / server / converter / file server / examples 与语言补充文档
 - `java/`：Java 版 SDK / parser / serial transport / helper / controller / examples 与语言补充文档
 - `docs/`：仓库级治理、研究、维护说明等补充文档，以及根 README 使用的共享图片资源（`docs/assets/`）
+- `trajectory-collector/`：基于浏览器的人手鼠标轨迹采集工具，记录移动特征并导出会话级运动特征谱（`mkp-motion-profile/1`），供合成贴合人手特征的 `m10` 移动；也可通过本地桥接（`device_bridge.py`）驱动真实 MKP 设备验证已保存的特征谱
 
 ## 文档维护策略
 
