@@ -159,6 +159,11 @@ If those conditions are not met, report the remaining gap clearly instead of imp
 - Each entry must identify the affected language set, shared surface, exact difference, reason, user-visible impact, required doc updates, validation notes, and follow-up.
 - If an exception is resolved, remove or update the entry in the same task.
 
+## Commits
+
+- Do not auto-commit by default; leave completed changes uncommitted in the working tree.
+- Create a git commit only when the user explicitly asks for it in the current task (for example, "auto commit").
+
 ## Working Style
 
 - Prefer small, scoped changes over broad refactors for symmetry alone.
