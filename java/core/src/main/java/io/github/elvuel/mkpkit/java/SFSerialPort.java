@@ -2,7 +2,6 @@ package io.github.elvuel.mkpkit.java;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 public final class SFSerialPort implements AutoCloseable {
     private final String name;

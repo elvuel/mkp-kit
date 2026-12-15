@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -61,7 +60,6 @@ public final class ServerApp implements AutoCloseable {
     private int currentWidth;
     private int currentHeight;
     private String currentOs = "unknown";
-    private Instant alogStartedAt;
 
     private boolean replayRunning;
     private String currentReplayId = "";
@@ -267,7 +265,6 @@ public final class ServerApp implements AutoCloseable {
         // The `os` column names the machine that recorded the macro, never the caller: go stores
         // `runtime.GOOS` (go/cmd/server/controllers/api.go:365), so the request body has no say here.
         currentOs = hostOs();
-        alogStartedAt = Instant.now();
         alogRunning = true;
         alogStarted = false;
         try {
@@ -293,7 +290,6 @@ public final class ServerApp implements AutoCloseable {
         currentAlogId = "";
         currentAlogName = "";
         currentAlogPath = "";
-        alogStartedAt = null;
     }
 
     /**

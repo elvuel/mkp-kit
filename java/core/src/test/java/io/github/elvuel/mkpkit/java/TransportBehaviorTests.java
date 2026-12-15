@@ -20,33 +20,39 @@ final class TransportBehaviorTests {
     }
 
     @Test
+    @SuppressWarnings("resource")
     void sendDirectiveUsesParserSpecificEofFlag() throws Exception {
-        FixtureTransport transport = new FixtureTransport().addFixture("sn", "sn\n{\"sn\":\"demo-sn\"}\n<EOF>\n");
-        SFSerialPort sfport = new SFSerialPort(new SerialPortOptions().withTransport(transport));
+        try (FixtureTransport transport = new FixtureTransport().addFixture("sn", "sn\n{\"sn\":\"demo-sn\"}\n<EOF>\n");
+             SFSerialPort sfport = new SFSerialPort(new SerialPortOptions().withTransport(transport))) {
 
-        sfport.sendDirective("sn");
+            sfport.sendDirective("sn");
 
-        assertEquals("sn", transport.lastDirective());
-        assertEquals(DirectiveParsing.EOF_DEFAULT, transport.lastEofFlag());
+            assertEquals("sn", transport.lastDirective());
+            assertEquals(DirectiveParsing.EOF_DEFAULT, transport.lastEofFlag());
+        }
     }
 
     @Test
+    @SuppressWarnings("resource")
     void sendDirectiveFallsBackToCliPromptForUnknownDirective() throws Exception {
-        FixtureTransport transport = new FixtureTransport().addFixture("m10 --port 1 --x 10", "m10 --port 1 --x 10\ncli>");
-        SFSerialPort sfport = new SFSerialPort(new SerialPortOptions().withTransport(transport));
+        try (FixtureTransport transport = new FixtureTransport().addFixture("m10 --port 1 --x 10", "m10 --port 1 --x 10\ncli>");
+             SFSerialPort sfport = new SFSerialPort(new SerialPortOptions().withTransport(transport))) {
 
-        sfport.sendDirective("m10 --port 1 --x 10");
+            sfport.sendDirective("m10 --port 1 --x 10");
 
-        assertEquals(DirectiveParsing.EOF_CLI, transport.lastEofFlag());
+            assertEquals(DirectiveParsing.EOF_CLI, transport.lastEofFlag());
+        }
     }
 
     @Test
+    @SuppressWarnings("resource")
     void parsedDirectiveUsesAhttpbaseOkFallback() throws Exception {
-        FixtureTransport transport = new FixtureTransport().addFixture("ahttpbase http://127.0.0.1:8080", "ahttpbase http://127.0.0.1:8080\nOK\ncli>");
-        SFSerialPort sfport = new SFSerialPort(new SerialPortOptions().withTransport(transport));
+        try (FixtureTransport transport = new FixtureTransport().addFixture("ahttpbase http://127.0.0.1:8080", "ahttpbase http://127.0.0.1:8080\nOK\ncli>");
+             SFSerialPort sfport = new SFSerialPort(new SerialPortOptions().withTransport(transport))) {
 
-        Models.AHttpBase parsed = sfport.ahttpbase(new Models.AHttpBaseOption("http://127.0.0.1:8080"));
+            Models.AHttpBase parsed = sfport.ahttpbase(new Models.AHttpBaseOption("http://127.0.0.1:8080"));
 
-        assertEquals("http://127.0.0.1:8080", parsed.ahttpbase());
+            assertEquals("http://127.0.0.1:8080", parsed.ahttpbase());
+        }
     }
 }

@@ -203,9 +203,8 @@ public final class ConverterCore {
             if (node == null || !node.isObject() || node.size() != 1) {
                 throw new IllegalArgumentException("event must have exactly one key");
             }
-            Map.Entry<String, JsonNode> property = node.fields().next();
-            String name = property.getKey();
-            JsonNode value = property.getValue();
+            String name = node.fieldNames().next();
+            JsonNode value = node.get(name);
             return switch (name) {
                 case "MouseMove" -> mouseMove(new MouseMoveEvent(value.path("x").asInt(), value.path("y").asInt(), value.path("ts").asInt()));
                 case "MouseDown" -> mouseDown(new ButtonEvent(value.path("button").asText(""), value.path("ts").asInt()));

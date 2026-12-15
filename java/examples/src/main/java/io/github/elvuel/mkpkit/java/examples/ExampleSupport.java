@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class ExampleSupport {
-    private static final ObjectMapper MAPPER = new ObjectMapper().setSerializationInclusion(JsonInclude.Include.NON_NULL);
+    private static final ObjectMapper MAPPER = new ObjectMapper().setDefaultPropertyInclusion(JsonInclude.Value.construct(JsonInclude.Include.ALWAYS, JsonInclude.Include.NON_NULL));
     private ExampleSupport() {
     }
 

@@ -18,5 +18,6 @@ public final class M10Example {
             System.out.println(directive);
         }
         System.out.println("m10 dry-run example completed");
+        sfport.close();
     }
 }

@@ -11,6 +11,8 @@ dotnet/**/obj/
 java/.gradle/
 java/.gradle-tmp*/
 java/**/build/
+# javac output written outside the gradle build dir by direct compiler runs.
+java/**/bin/
 
 # CMake build output at the repo root. cpp/.gitignore owns build dirs under
 # cpp/; /build/ catches a cmake run accidentally started from the repo root,
