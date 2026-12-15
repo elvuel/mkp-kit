@@ -140,6 +140,14 @@
       if (obj.fitts.a_ms != null && !isNum(obj.fitts.a_ms)) return { ok: false, reason: 'structure' };
       if (obj.fitts.b_ms_per_bit != null && !isNum(obj.fitts.b_ms_per_bit)) return { ok: false, reason: 'structure' };
     }
+    if (obj.speed.punch != null) {
+      if (!isPlainObject(obj.speed.punch)) return { ok: false, reason: 'structure' };
+      const pu = obj.speed.punch;
+      if (pu.riseT != null && !isNum(pu.riseT)) return { ok: false, reason: 'structure' };
+      if (pu.cruise != null && !isNum(pu.cruise)) return { ok: false, reason: 'structure' };
+      if (pu.rampT != null && !isNum(pu.rampT)) return { ok: false, reason: 'structure' };
+      if (pu.end != null && !isNum(pu.end)) return { ok: false, reason: 'structure' };
+    }
     if (obj.style != null && !isPlainObject(obj.style)) return { ok: false, reason: 'structure' };
     if (obj.source != null && !isPlainObject(obj.source)) return { ok: false, reason: 'structure' };
     if (obj.source && obj.source.medianDurationMs != null && !isNum(obj.source.medianDurationMs)) {

@@ -99,6 +99,7 @@ The primary artifact. Export it with **Export motion profile** in the summary ov
 - `fitts`: least-squares fit of move time against Fitts ID, i.e. `MT = a_ms + b_ms_per_bit * ID`, with the coefficient of determination `r2`, the implied throughput `1000 / b_ms_per_bit` bits/s, and the session mean ID.
 - `speed.template`: the average normalized speed profile over all moves. `template[k]` is the speed at normalized time `k / (templatePoints - 1)`, relative to each move's own peak speed; multiply by a move's peak speed to reconstruct its full speed-time curve.
 - `speed.meanTerminalRatio`: mean terminal / peak speed - how sharply a move brakes into the target.
+- `speed.punch` (optional): the custom punch-curve breakpoints `{riseT, cruise, rampT, end}` when a generated profile used one. Absent for every other curve and for the built-in punch shape, so a missing block means "use the defaults".
 - `style`: mean / std / count of the per-move shaping features (detour ratio, direction reversals, pre-click dwell, max acceleration, jerk RMS). Generated profiles may additionally carry the optional `holdMs`, `jitterPx`, and `endErrorPx` statistics; `js/mkp-synth.js` applies them when present (button hold time, mid-path tremor, end-point error / miss).
 
 ### Session JSON - `mkp-trajectory-session/1`

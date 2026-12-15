@@ -64,7 +64,7 @@
     { key: 'meanId', lo: 2, hi: 5, step: 0.1, def: 3.5 },
   ];
 
-  const SHAPES = ['bell', 'plateau', 'late', 'flat'];
+  const SHAPES = ['bell', 'plateau', 'late', 'flat', 'punch'];
 
   /* Preset personas: a full dimension set each, so one click yields a coherent
      hand style rather than random noise. */
@@ -80,9 +80,33 @@
 
   /* ---------- speed-curve shapes ---------- */
 
+  /* Default punch breakpoints: rise to PUNCH_CRUISE by PUNCH_RISE_T, hold to
+     PUNCH_RAMP_T, then ramp to 1.0. The UI can override all four. */
+  const PUNCH_RISE_T = 0.18;
+  const PUNCH_CRUISE = 0.75;
+  const PUNCH_RAMP_T = 0.68;
+
+  /* Normalize a UI-supplied punch override; null when unusable, so the caller
+     falls back to the defaults rather than producing a broken curve. */
+  function punchOverride(p) {
+    if (!p) return null;
+    const riseT = clamp(Number(p.riseT), 0.02, 0.98);
+    const rampT = clamp(Number(p.rampT), 0.02, 1);
+    const cruise = clamp(Number(p.cruise), 0, 1);
+    const end = clamp(Number(p.end), 0, 1);
+    if (!isFinite(riseT) || !isFinite(rampT) || !isFinite(cruise) || !isFinite(end)) return null;
+    if (rampT <= riseT) return null;
+    return { riseT, rampT, cruise, end };
+  }
+
   /* Normalized speed-curve shape over n samples (t = k / (n - 1)), floored at 0.02. */
-  function templateShape(kind, n) {
+  function templateShape(kind, n, punch) {
     const out = [];
+    const pu = kind === 'punch' ? punchOverride(punch) : null;
+    const riseT = pu ? pu.riseT : PUNCH_RISE_T;
+    const rampT = pu ? pu.rampT : PUNCH_RAMP_T;
+    const cruise = pu ? pu.cruise : PUNCH_CRUISE;
+    const end = pu ? pu.end : 1;
     for (let k = 0; k < n; k++) {
       const t = n > 1 ? k / (n - 1) : 0;
       let v;
@@ -92,6 +116,12 @@
         v = Math.sin(Math.PI * Math.pow(t, 1.6));
       } else if (kind === 'flat') {
         v = 0.8 + 0.08 * Math.sin(2 * Math.PI * t);
+      } else if (kind === 'punch') {
+        /* Cruise, then ramp back up over the tail so the move accelerates into
+           the target instead of braking. Total travel is unchanged: the synth
+           normalizes the cumulative integral, so the tail borrows distance from
+           the cruise. */
+        v = t < riseT ? (t / riseT) * cruise : t < rampT ? cruise : cruise + (end - cruise) * ((t - rampT) / (1 - rampT));
       } else {
         v = Math.sin(Math.PI * t); /* bell (default) */
       }
@@ -107,6 +137,11 @@
     center = center || {};
     const sp = clamp(spread, 0, 1);
     const out = { shape: center.shape || 'bell' };
+    /* The punch breakpoints are not a jittered dimension - they pass through
+       verbatim, and the generator decides whether to honor them. */
+    if (out.shape === 'punch' && center.punch && typeof center.punch === 'object') {
+      out.punch = center.punch;
+    }
     for (let i = 0; i < DIMS.length; i++) {
       const dim = DIMS[i];
       const c = isNum(center[dim.key]) ? center[dim.key] : dim.def;
@@ -149,7 +184,11 @@
     const noiseAmp = (1 - smooth / 100) * 0.35;
 
     const n = TEMPLATE_POINTS;
-    const shapeVals = templateShape(shape, n);
+    /* Resolve the punch override once: it feeds both the sampled template and
+       the exported speed.punch field, so the file always describes the curve
+       that was actually used. */
+    const pu = shape === 'punch' ? punchOverride(d.punch) : null;
+    const shapeVals = templateShape(shape, n, pu);
     const template = shapeVals.map((v) => Math.max(0.02, r2(v + noiseAmp * gauss(rng) * Math.max(v, 0.3))));
     const tMax = Math.max.apply(null, template) || 1;
     const terminalRatio = template[template.length - 1] / tMax;
@@ -196,13 +235,18 @@
         throughput_bps: r1(throughput),
         meanId: r2(meanId),
       },
-      speed: {
-        templatePoints: n,
-        template: template,
-        segmentCount: 1,
-        meanPeakSpeedPxS: r1(peakPxS),
-        meanTerminalRatio: r2(terminalRatio),
-      },
+      speed: Object.assign(
+        {
+          templatePoints: n,
+          template: template,
+          segmentCount: 1,
+          meanPeakSpeedPxS: r1(peakPxS),
+          meanTerminalRatio: r2(terminalRatio),
+        },
+        /* Optional: only present when a custom punch curve was actually used, so
+           the default punch shape and every other curve stay byte-identical. */
+        pu ? { punch: { riseT: r2(pu.riseT), cruise: r2(pu.cruise), rampT: r2(pu.rampT), end: r2(pu.end) } } : null
+      ),
       style: {
         detourRatio: statBlock(detour, stdFactor, moveCount),
         reversals: statBlock(revs, stdFactor, moveCount),

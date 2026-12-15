@@ -211,11 +211,23 @@ Summary (the UI shows the same twelve in this order):
 | Plateau | rise to 1 by 18%, hold to 72%, decay to 0.15 | Fast cruise with soft edges | Fast & precise, Straight & fast |
 | Late peak | `sin(π × t^1.6)` | Slow start, peak late | Slow & steady |
 | Flat | `0.8 + 0.08 × sin(2 × π × t)` | Near-constant speed | (manual choice only) |
+| Punch | rise to 0.75 by 18%, hold to 68%, ramp to 1.0 over the last 32% | Cruises, then accelerates into the target | (manual choice only) |
 
 - The 24 template points are sampled from the curve, then jittered by Smoothness (section 4.3).
 - The curve itself is never randomized: Variation (section 7) and Perturb (section 8) never change
   it - only the dropdown or a persona sets it.
 - Plateau + high Speed + Curvature 1.00 is the "dead-straight sprinter" combination.
+- Punch is the only shape that accelerates at the end. Because the synth normalizes the
+  cumulative integral, the tail ramp does not lengthen the move - it takes distance from the
+  cruise, so pair it with a high Speed if you want both ends fast.
+- Selecting Punch reveals four segment fields: rise ends at (t), cruise speed, ramp starts at (t),
+  end speed. They default to the built-in breakpoints (0.18 / 0.75 / 0.68 / 1.0) and stay ignored
+  until **Apply custom punch segments** is ticked, so the checkbox is what decides whether your
+  values are used. Ramp must start after rise; an inverted or non-numeric set is discarded and the
+  built-in breakpoints are used instead.
+- When custom segments are used, the exported profile carries them as the optional `speed.punch`
+  block, so the file describes the curve that was actually sampled. Re-opening the entry with
+  **Adjust features** restores both the checkbox and the four fields.
 
 ## 6. Preset personas
 

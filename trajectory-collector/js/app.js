@@ -862,7 +862,22 @@
     Object.keys(GEN_DIM_IDS).forEach((key) => {
       dims[key] = parseFloat($(GEN_DIM_IDS[key]).value);
     });
+    /* The punch segments only travel when the checkbox is ticked; otherwise the
+       generator uses its built-in breakpoints. */
+    if (dims.shape === 'punch' && $('gen-punch-on').checked) {
+      dims.punch = {
+        riseT: parseFloat($('gen-punch-riset').value),
+        cruise: parseFloat($('gen-punch-cruise').value),
+        rampT: parseFloat($('gen-punch-rampt').value),
+        end: parseFloat($('gen-punch-end').value),
+      };
+    }
     return dims;
+  }
+
+  /* The punch sub-panel is only meaningful for the punch curve. */
+  function refreshPunchVisibility() {
+    $('gen-sec-punch').classList.toggle('overlay-hidden', $('gen-shape').value !== 'punch');
   }
 
   /* Resync every number box from its slider after a programmatic .value write
@@ -885,6 +900,7 @@
       if (typeof preset.dims[key] === 'number') $(GEN_DIM_IDS[key]).value = preset.dims[key];
     });
     syncGenNumBoxes();
+    refreshPunchVisibility();
     genDimsDirty = false;
   }
 
@@ -1009,6 +1025,18 @@
       if (typeof dims[key] === 'number') $(GEN_DIM_IDS[key]).value = dims[key];
     });
     syncGenNumBoxes();
+    /* Restore the punch override too, or a re-opened entry silently loses the
+       segments it was generated with. */
+    const pu = dims.punch;
+    $('gen-punch-on').checked = !!(pu && typeof pu === 'object');
+    if (pu && typeof pu === 'object') {
+      const num = (v) => typeof v === 'number' && isFinite(v);
+      if (num(pu.riseT)) $('gen-punch-riset').value = pu.riseT;
+      if (num(pu.cruise)) $('gen-punch-cruise').value = pu.cruise;
+      if (num(pu.rampT)) $('gen-punch-rampt').value = pu.rampT;
+      if (num(pu.end)) $('gen-punch-end').value = pu.end;
+    }
+    refreshPunchVisibility();
     $('gen-mode').value = 'random';
     /* Only a stored profile entry can be saved in place; a session keeps the
        panel a plain generator (Save stays hidden). */
@@ -1729,7 +1757,11 @@
     const num = $(GEN_DIM_IDS[key] + '-num');
     if (num) num.addEventListener('input', markGenDimsDirty);
   });
-  $('gen-shape').addEventListener('change', markGenDimsDirty);
+  $('gen-shape').addEventListener('change', () => {
+    markGenDimsDirty();
+    refreshPunchVisibility();
+  });
+  $('gen-punch-on').addEventListener('change', markGenDimsDirty);
   $('btn-gen-seed').addEventListener('click', () => {
     $('gen-seed').value = TC.generator.randomSeedString();
   });

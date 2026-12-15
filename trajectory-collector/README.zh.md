@@ -99,6 +99,7 @@ python -m http.server 8765 --directory trajectory-collector
 - `fitts`：移动耗时对 Fitts 难度（ID）的最小二乘拟合，即 `MT = a_ms + b_ms_per_bit * ID`，附决定系数 `r2`、由斜率换算的吞吐量 `1000 / b_ms_per_bit`（bits/s），以及本会话的平均 ID。
 - `speed.template`：所有移动段的平均归一化速度曲线。`template[k]` 是归一化时间 `k / (templatePoints - 1)` 处的速度（相对各段自身峰值速度）；乘以某次移动的峰值速度即可还原它完整的速度-时间曲线。
 - `speed.meanTerminalRatio`：末端速度 / 峰值速度的均值，反映移向目标时制动的干脆程度。
+- `speed.punch`（可选）：生成特征使用自定义冲线曲线时，记录其分段断点 `{riseT, cruise, rampT, end}`。其他曲线与内置冲线形状都没有这个块，因此**缺失即表示用默认值**。
 - `style`：各项逐段塑形特征的均值 / 标准差 / 样本数（绕行比、方向修正次数、点击前停顿、最大加速度、jerk RMS）。生成的特征还可能附带可选的 `holdMs`、`jitterPx`、`endErrorPx` 统计；存在时 `js/mkp-synth.js` 会应用它们（按压时长、中途抖动、终点偏差 / 脱靶）。
 
 ### 会话 JSON - `mkp-trajectory-session/1`
