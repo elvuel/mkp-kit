@@ -120,6 +120,27 @@
       'gen.noBase': 'Pick a base profile to perturb.',
       'gen.save': 'Save',
       'gen.cancelEdit': 'Cancel edit',
+      'gen.tip.speed': 'How fast the whole move feels. Higher covers more distance per second.',
+      'gen.tip.ams': 'Dead time before the hand starts. Higher means a longer pause at the start.',
+      'gen.tip.smooth': 'How steady the path is. Lower adds wobble and small corrections.',
+      'gen.tip.detour': 'How much the path bows around a straight line. Higher curves more.',
+      'gen.tip.revs': 'How many times the hand changes direction mid-move. Higher means more mid-air corrections.',
+      'gen.tip.jitter': 'Fine hand tremor on top of the path. Higher shakes more.',
+      'gen.tip.consistency': 'How alike repeat moves are. Lower makes each move differ more.',
+      'gen.tip.dwell': 'How long the hand rests on the target before clicking.',
+      'gen.tip.hold': 'How long the mouse button stays down after the click.',
+      'gen.tip.accuracy': 'How often the move lands on the target. Lower misses more.',
+      'gen.tip.enderror': 'How far off the target the move can stop. Higher stops sloppier.',
+      'gen.tip.meanid': 'How hard the targets are: bigger means farther or smaller targets.',
+      'gen.tip.shape': 'The speed profile of the move: burst then settle, steady, or accelerate at the end.',
+      'gen.tip.punchRise': 'Fraction of the move where the fast cruise begins.',
+      'gen.tip.punchCruise': 'Speed during the middle cruise, as a fraction of peak.',
+      'gen.tip.punchRamp': 'Fraction of the move where the final acceleration begins.',
+      'gen.tip.punchEnd': 'Speed at the very end, as a fraction of peak.',
+      'gen.tip.dist': 'How target distances are drawn.',
+      'gen.tip.spread': 'How much each move varies from the average.',
+      'gen.tip.preset': 'A ready-made hand style. Pick one to start from, then tune.',
+      'gen.tip.intensity': 'How far a perturbed move strays from its base profile.',
       'gen.saved': 'Feature saved to the edited entry.',
       'gen.editing': 'Editing: ',
       'gen.saveNoTarget': 'Nothing to save - open Adjust features on a saved profile first.',
@@ -283,6 +304,27 @@
       'gen.noBase': '请先选择要扰动的基准特征。',
       'gen.save': '保存',
       'gen.cancelEdit': '撤销调整',
+      'gen.tip.speed': '整段移动的快慢感。越高每秒走的距离越多。',
+      'gen.tip.ams': '手开始动之前的停顿。越高起步前的等待越长。',
+      'gen.tip.smooth': '路径的平稳程度。越低抖动和小修正越多。',
+      'gen.tip.detour': '路径相对直线的弯曲程度。越高越弯。',
+      'gen.tip.revs': '中途换向的次数。越高空中修正越多。',
+      'gen.tip.jitter': '叠加在路径上的细微手抖。越高越抖。',
+      'gen.tip.consistency': '重复移动之间的相似程度。越低每次差别越大。',
+      'gen.tip.dwell': '手在目标上停留到点击前的时间。',
+      'gen.tip.hold': '点击后鼠标按键按住的时间。',
+      'gen.tip.accuracy': '命中目标的概率。越低越容易脱靶。',
+      'gen.tip.enderror': '允许停偏离目标的距离。越高停得越随意。',
+      'gen.tip.meanid': '目标难度：越大表示目标越远或越小。',
+      'gen.tip.shape': '移动的速度曲线：先冲后稳、匀速、或末端加速。',
+      'gen.tip.punchRise': '快速巡航开始的移动比例位置。',
+      'gen.tip.punchCruise': '中段巡航速度，相对峰值的比例。',
+      'gen.tip.punchRamp': '末端加速开始的移动比例位置。',
+      'gen.tip.punchEnd': '最末速度，相对峰值的比例。',
+      'gen.tip.dist': '目标距离的抽取方式。',
+      'gen.tip.spread': '每次移动相对平均值的偏差大小。',
+      'gen.tip.preset': '现成的手部风格。选一个作为起点再调。',
+      'gen.tip.intensity': '扰动移动相对基础特征偏离的程度。',
       'gen.saved': '特征已保存到正在编辑的条目。',
       'gen.editing': '正在编辑：',
       'gen.saveNoTarget': '没有可保存的条目——请先在已保存的特征行上点击"调整特征"。',
@@ -343,6 +385,11 @@
     const scope = root || document;
     scope.querySelectorAll('[data-i18n]').forEach((el) => {
       el.textContent = t(el.getAttribute('data-i18n'));
+    });
+    scope.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      const text = t(el.getAttribute('data-i18n-title'));
+      el.setAttribute('data-tip', text);
+      el.setAttribute('title', text);
     });
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     const toggle = document.getElementById('lang-toggle');
