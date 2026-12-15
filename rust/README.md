@@ -137,6 +137,21 @@ cargo run --bin mkp -- auth token
 cargo run --bin mkp -- auth revoke --forget
 ```
 
+### Motion Profiles
+
+`src/motion_profile.rs` parses the `mkp-motion-profile/1` artifact produced by
+`trajectory-collector` and replays it as `m10` steps: displacements follow the
+profile's speed template and each step's delay follows its Fitts-law move time.
+
+```rust
+let profile = mkp_rust::load_motion_profile("profile.json")?;
+ctrl.mouse_move_profile("", 320, -180, Some(&profile))?;
+
+// A registry id that is absent resolves to None, which degrades to a plain
+// mouse_move, so a possibly-missing profile needs no branching.
+ctrl.mouse_move_profile("", 320, -180, mkp_rust::motion_profile_resolve("work"))?;
+```
+
 ## Repository Layout
 
 All paths below are relative to `mkp-kit/rust/`.

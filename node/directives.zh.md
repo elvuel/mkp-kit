@@ -82,6 +82,7 @@
 | `aversion` | `aversion()` / `Controller.aversion()` / `sfport.aversion()` | `MKPVersion` |
 | `ainsp` | `ainsp()` / `ainspect()` / `Controller.ainsp()` / `Controller.ainspect()` | `LogInfo` |
 | `m10` | `m10()` / `sfport.mouse10()` / `Controller.mouseMove()` | 无结构化输出 |
+| `m10`（特征驱动） | 带 `profile` 参数的 `Controller.mouseMoveRelative()` | 无结构化输出 |
 | `kpad` | `typeText()` / `keyTap()` / `sfport.keypad()` / `Controller.keyTap()` | 无结构化输出 |
 
 ## 输出解析索引
@@ -121,6 +122,7 @@ Node 在 `src/parser.ts` 中注册 parser。
 
 - `src/helper.ts`：`m10`、`typeText`、`keyTap`、`keyDown`、`keyUp`、`keyPresses` 等便捷 helper
 - `src/controller.ts`：更高层录制、回放、文件系统、键盘、鼠标编排
+- `src/motion_profile.ts`：`mkp-motion-profile/1` 解析、特征注册表与步序列合成
 - `src/cli.ts`：`mkp` 串口 CLI
 - `src/client.ts`：`mkp-client` HTTP client CLI
 - `src/server.ts`：HTTP server

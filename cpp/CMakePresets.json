@@ -1,0 +1,28 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "mingw",
+      "displayName": "MinGW Makefiles",
+      "description": "Pins the generator. Without this the CMake extension falls back to NMake on Windows, and nmake is not on PATH here.",
+      "generator": "MinGW Makefiles",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "MKP_CPP_BUILD_TESTS": "OFF",
+        "MKP_CPP_BUILD_EXAMPLES": "ON",
+        "MKP_CPP_BUILD_HTTP_TOOLS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "mingw",
+      "configurePreset": "mingw"
+    }
+  ]
+}

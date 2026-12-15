@@ -115,7 +115,26 @@ void Controller::mouse_scroll(const std::string &dir, int steps, int sleep_inter
   }
 }
 
-void Controller::mouse_move_smooth(int rel_x, int rel_y, int duration_ms, std::optional<M10Option> option) {
+// mouse_move_smooth moves relative to (rel_x, rel_y) along the shaped path of a
+// motion profile when one is given: step displacements follow the profile's
+// speed template and each step's delay follows its Fitts-law move time.
+//
+// A null profile falls back to the plain segmented move, so callers can pass a
+// registry-resolved profile that may be absent without branching.
+void Controller::mouse_move_smooth(int rel_x, int rel_y, int duration_ms, std::optional<M10Option> option, const MotionProfile *profile) {
+  if (profile != nullptr) {
+    for (const auto &step : motion_profile_steps(*profile, 0, 0, rel_x, rel_y, 28)) {
+      if (step.rel_x == 0 && step.rel_y == 0) continue;
+      auto next = base_m10_option(option);
+      next.set_x(step.rel_x).set_y(step.rel_y);
+      if (option && option->button.has_value()) next.set_button(*option->button);
+      sfport_.mouse10(next);
+      if (step.delay_ms > 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<long long>(step.delay_ms)));
+      }
+    }
+    return;
+  }
   const auto steps = step_count(duration_ms, rel_x, rel_y);
   const auto xs = split_axis(rel_x, steps);
   const auto ys = split_axis(rel_y, steps);

@@ -79,6 +79,7 @@ This document keeps only Rust-specific material:
 | `aversion` | `aversion()` | `MKPVersion` |
 | `ainsp` | `ainspect()` | `LogInfo` |
 | `m10` | `mouse10()` / `Controller::mouse_move()` | no structured output |
+| `m10` (profiled) | `Controller::mouse_move_profile()` | no structured output |
 | `kpad` | `keypad()` / `key_tap()` | no structured output |
 
 ## Output Parser Index
@@ -116,6 +117,7 @@ Rust registers parsers in `src/parser.rs`.
 
 - `src/helper.rs`: compatibility helpers and small utilities
 - `src/controller.rs`: higher-level recording, replay, filesystem, and mouse orchestration
+- `src/motion_profile.rs`: `mkp-motion-profile/1` parsing, the profile registry, and step synthesis
 - `src/server.rs`: HTTP server
 - `src/cli.rs`: CLI client
 - `src/bin/`: `mkp`, `mkp-server`, `converter`, `log2json`, `json2log`, `file_server`

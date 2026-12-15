@@ -12,6 +12,7 @@
 - [Python API 快速对照](#python-api-快速对照)
 - [常见异常与调试](#常见异常与调试)
 - [返回结构索引](#返回结构索引)
+- [运动特征](#运动特征)
 - [Controller / HTTP API / CLI 对照](#controller--http-api--cli-对照)
 - [MCP Server 工具对照](#mcp-server-工具对照)
 - [注意事项](#注意事项)
@@ -80,6 +81,7 @@
 | `aversion` | `aversion()` | `MKPVersion` |
 | `ainsp` | `ainspect()` | `LogInfo` |
 | `m10` | `mouse10()` | 无结构化输出 |
+| `m10`（特征驱动） | `mouse_move_profile()` / `Controller.mouse_move_profile()` | `None` |
 | `kpad` | `keypad()` / `key_tap()` | 无结构化输出 |
 
 ## 常见异常与调试
@@ -104,6 +106,38 @@
 | `FileSystem` | `list_dir` 输出 |
 | `ActionDump` | `adumj` 输出 |
 | `AHTTPBase` | `ahttpbase` 输出 |
+| `MotionProfile` | 解析后的 `mkp-motion-profile/1` 文档 |
+| `MotionProfileFitts` / `MotionProfileSpeed` / `MotionProfilePunch` | `fitts`、`speed` 与 `speed.punch` 块 |
+| `MotionProfileStat` / `MotionProfileStyle` | `style.detourRatio` / `reversals` / `jitterPx` 块 |
+
+## 运动特征
+
+`src/mkp_python/sdk.py` 解析 `trajectory-collector` 导出的 `mkp-motion-profile/1` 产物，并通过 `mouse_move_profile(sfport, rel_x, rel_y, profile, button)` 与 `Controller.mouse_move_profile(rel_x, rel_y, profile, button)` 重放为 `m10` 步骤。
+
+读取入口：`parse_motion_profile(data)` 校验格式标签与速度模板，`load_motion_profile(path)` 从磁盘读取并解析。合成函数：`motion_profile_template(profile, n)` 重采样速度模板或采样 punch 曲线，`motion_profile_move_time(profile, id)` 应用夹在 80-3000 ms 的斐茨拟合，`motion_profile_steps(profile, from_xy, to_xy, width)` 生成 `(dx, dy, delay_ms)` 序列。
+
+`button` 可传按键**名称**（经 `check_mouse_button` 解析）或原始掩码 `int`，与 Go 一致。特征移动结束时不会松开按键，因此需要按住按键的拖动必须自行释放。
+
+注册表：
+
+| 方法 | 行为 |
+|---|---|
+| `add(profile_id, profile)` | 以 `profile_id` 存入特征，覆盖同名的旧特征 |
+| `load(profile_id, path)` | 读取并解析 `path`，再调用 `add` |
+| `list()` | 按插入顺序返回已存入的 id |
+| `set_default(profile_id)` | 将 `profile_id` 设为默认；`None` 清除默认；未知 id 抛 `KeyError` |
+| `remove(profile_id)` | 删除 `profile_id`，若它是默认项则同时清除默认 |
+| `resolve(profile_id)` | 返回 `profile_id` 对应的特征，不存在时返回 `None` |
+| `default_profile()` | 返回默认特征，未设置时返回 `None` |
+
+缺失的 id 解析为 `None` 而不是抛异常，而 `mouse_move_profile` 会把 `None` 特征退化为普通 `mouse_move`，因此可能不存在的特征可以直接传入而无需分支。
+
+`speed.punch` 是可选的：存在时替换内置的 `0.18` / `0.75` / `0.68` / `1.0` punch 断点，不存在时改用速度模板。
+
+```python
+profile = load_motion_profile("profile.json")
+controller.mouse_move_profile(320, -180, profile, button=1)
+```
 
 ## Controller / HTTP API / CLI 对照
 

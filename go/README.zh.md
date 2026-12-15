@@ -143,6 +143,34 @@ go run .\cmd\client version
 
 `cmd/client` 通过 HTTP 访问上述 server，本身不打开串口。`--server/-s`（或 `MKP_SERVER`，默认 `http://127.0.0.1:8080`）指定 server 地址，`--mode debug` 完全跳过 bearer token，`--config`（或 `MKP_CONFIG_PATH`，否则 `./client.json`，否则 `~/.mkp/client.json`）指定缓存 token、账号密码与版本号的配置文件。使用托管 token 时遇到 `401` 会自动重新获取并重试一次。
 
+### 运动特征
+
+`motion_profile.go` 解析 `trajectory-collector` 导出的 `mkp-motion-profile/1` 产物，并通过 `Controller.MouseMoveProfile` 把它重放为 `m10` 步骤：每步位移跟随特征的速度模板，每步延时跟随其斐茨定律移动耗时。
+
+Go 解析器读取的字段：
+
+- `format`：必须严格等于 `mkp-motion-profile/1`，其他标签会被 `ParseMotionProfile` 拒绝。
+- `fitts.a_ms` / `fitts.b_ms_per_bit`：移动耗时拟合 `MT = a_ms + b_ms_per_bit * ID`，由 `MoveTime` 夹到 80-3000 ms 区间。
+- `speed.template` / `speed.templatePoints`：每次移动都要重采样到的归一化速度曲线；至少需要四个非负值且其中至少一个为正。
+- `speed.punch`（可选）：自定义 punch 断点 `{riseT, cruise, rampT, end}`。存在时会替换内置的 `0.18` / `0.75` / `0.68` / `1.0` 断点，此时 `Template` 采样 punch 曲线而不是速度模板。
+- `style.detourRatio` / `style.reversals` / `style.jitterPx`：单次移动的塑造统计量（`mean` / `std` / `count`），分别控制路径的外凸、折返与抖动。
+
+```go
+profile, err := mkpgo.LoadMotionProfile("profile.json")
+if err != nil {
+    panic(err)
+}
+ctrl.MouseMoveProfile("left", 320, -180, profile)
+
+// 注册表中不存在的 id 会解析为 nil，从而退化为普通 MouseMove，
+// 因此可能缺失的特征无需分支判断。
+registry := mkpgo.NewMotionProfileRegistry()
+_ = registry.Load("work", "profile.json")
+ctrl.MouseMoveProfile("left", 320, -180, registry.Resolve("work"))
+```
+
+`button` 是按键**名称**字符串（`"left"`、`"right"` 等），经 `mkpgo.CheckMouseButton` 解析，与 `MouseMove` 保持一致；其他端口在这里传按键掩码，该差异已登记在 [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md)。特征移动只发送各步 offset，结束时不会松开按键，因此需要按住按键的拖动必须自行释放。
+
 ## 仓库结构
 
 以下路径均相对于 `mkp-kit/go/`。
@@ -152,6 +180,7 @@ go run .\cmd\client version
 | `go.mod` | Go module 声明，module path 为 `github.com/elvuel/mkp-kit/go` |
 | `helper/` | 面向业务的 helper 封装 |
 | `controller/` | 更高层的鼠标 / 键盘控制器 |
+| `motion_profile.go` | `mkp-motion-profile/1` 解析、特征注册表与步骤合成 |
 | `cmd/client/` | Go 客户端命令入口 |
 | `cmd/server/` | Go HTTP server、配置与模型 |
 | `examples/` | `m10` / `kpad` / directive 示例 |

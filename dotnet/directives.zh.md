@@ -15,6 +15,7 @@
 - 输出解析索引
 - 返回结构索引
 - Controller / HTTP API / CLI 对照
+- 运动特征
 - 已知差异
 - 注意事项
 
@@ -92,6 +93,7 @@
 | `acancel` | `sfport.ACancelAsync()` | `string` / JSON 文本 |
 | `aplay` | `sfport.APlayAsync(option)` | 无同步结构化输出 |
 | `m10` | `sfport.Mouse10Async(option)` / `controller.MouseMoveSmoothAsync(...)` | 无结构化输出 |
+| `m10`（带特征） | `controller.MouseMoveSmoothAsync(relX, relY, 0, option, profile)` | 无结构化输出 |
 | `kpad` | `sfport.KeypadAsync(option)` / `DeviceHelpers.TypeTextAsync(...)` / `controller.TypeTextAsync(...)` | 无结构化输出 |
 
 ## 输出解析索引
@@ -125,6 +127,8 @@
 | `AHTTPBase` | `ahttpbase` 输出 |
 | `SerialPortStatus` | 当前串口状态快照 |
 | `JoinOption` / `AGetOption` / `APlayOption` / `M10Option` / `KpadOption` | directive option 组装 |
+| `MotionProfile` 及其嵌套的 `MotionProfileFitts` / `MotionProfilePunch` / `MotionProfileSpeed` / `MotionProfileStat` / `MotionProfileStyle` | `trajectory-collector` 产出的 `mkp-motion-profile/1` 产物；由 `MotionProfileParser.Parse` / `.Load` 解析，由 `MotionProfileRegistry` 持有 |
+| `MotionProfileStep` | `MotionProfileSynth.Steps` 合成的单个 m10 步（`RelX` / `RelY` / `DelayMs`） |
 
 ## Controller / HTTP API / CLI 对照
 
@@ -157,6 +161,37 @@
   `port_open && transport_configured && db_ready` 计算 `ready`。其 `replay` 子结构使用规范键名，但始终输出
   `retry_after_seconds`（无回放阻塞时为 `null`），而其它语言端会直接省略该键；详见 `../docs/parity-exceptions.md`。
 - 参数尾部只在 `LogOption.CliArgs` 一处拼装，因此 CLI、helper 与 HTTP server 不会把同一次录制写成不同样子。
+
+## 运动特征
+
+`src/MkpKit/Models/MotionProfile.cs` 解析 `trajectory-collector` 导出的 `mkp-motion-profile/1` 产物，并通过
+`Controller.MouseMoveSmoothAsync(int relX, int relY, int durationMs, M10Option? option = null, MotionProfile? profile = null, CancellationToken cancellationToken = default)`
+把它重放为 `m10` 步骤。
+
+读取入口：`MotionProfileParser.Parse(json)` 校验格式标签与速度模板，`MotionProfileParser.Load(path)` 从磁盘读取并解析，
+两者都会抛出 `MkpException`。`MotionProfileSynth` 上的合成方法：`Template(profile, n)` 重采样速度模板或采样 punch 曲线，
+`MoveTime(profile, id)` 应用斐茨拟合并夹到 80-3000 ms，`Steps(profile, from, to, width)` 构建步序列。
+
+.NET 没有独立的“普通相对移动”入口：`MouseMoveSmoothAsync` 本身就是分段相对移动，因此 `null` 特征会保持该方法
+原有的均分行为，而不是转调另一个函数。“退化为普通移动”这一契约依然成立，只是以本方法为参照表述。
+
+注册表：
+
+| 方法 | 行为 |
+|---|---|
+| `Add(id, p)` | 在 `id` 下存入 `p`，覆盖同名的旧特征 |
+| `Load(id, path)` | 读取并解析 `path`，然后调用 `Add` |
+| `List()` | 按插入顺序返回已存 id |
+| `SetDefault(id)` | 将 `id` 设为默认；`null` 清除默认；未知 id 抛出 `MkpException` |
+| `Remove(id)` | 移除 `id`，若它正是默认项则同时清除默认 |
+| `Resolve(id)` | 返回 `id` 对应的特征，不存在时返回 `null` |
+| `DefaultProfile()` | 返回默认特征，未设置时返回 `null` |
+
+不存在的 id 解析为 `null`，绝不抛异常，而 `MouseMoveSmoothAsync` 会把 `null` 特征当作普通的分段移动处理，
+因此可能缺失的特征可以直接透传。
+
+`speed.punch` 是可选的：存在时会替换内置的 `0.18` / `0.75` / `0.68` / `1.0` punch 断点，
+不存在时改用速度模板。
 
 ## 已知差异
 

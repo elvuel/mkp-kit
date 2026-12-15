@@ -178,6 +178,36 @@ The file server currently supports:
 
 The file server registers `GET /healthz` only. Unlike `MkpKit.Server` it has no `GET /health`, so a readiness probe aimed at `/health` gets `404` here.
 
+### Motion Profiles
+
+`src/MkpKit/Models/MotionProfile.cs` parses the `mkp-motion-profile/1` artifact produced by
+`trajectory-collector` and replays it as `m10` steps through `Controller.MouseMoveSmoothAsync`: each step's
+displacement follows the profile's speed template and each step's delay follows its Fitts-law move time.
+
+The document fields the .NET parser reads:
+
+- `format`: must be exactly `mkp-motion-profile/1` (`MotionProfileFormats.V1`); `MotionProfileParser.Parse` rejects any other tag with `MkpException`.
+- `fitts.a_ms` / `fitts.b_ms_per_bit`: the move-time fit `MT = a_ms + b_ms_per_bit * ID`, clamped to the 80-3000 ms window by `MotionProfileSynth.MoveTime`.
+- `speed.template` / `speed.templatePoints`: the normalized speed curve every move is resampled onto; at least four non-negative values with one positive are required.
+- `speed.punch` (optional): custom punch breakpoints `{riseT, cruise, rampT, end}`. When present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` breakpoints and `MotionProfileSynth.Template` samples the punch curve instead of the speed template.
+- `style.detourRatio` / `style.reversals` / `style.jitterPx`: per-move shaping statistics (`mean` / `std` / `count`) that bow, weave, and tremor the path.
+
+```csharp
+var profile = MotionProfileParser.Load("profile.json");
+await controller.MouseMoveSmoothAsync(320, -180, 0, null, profile);
+
+// A registry id that is absent resolves to null, which keeps the plain
+// segmented move, so a possibly-missing profile needs no branching.
+var registry = new MotionProfileRegistry();
+registry.Load("work", "profile.json");
+await controller.MouseMoveSmoothAsync(320, -180, 0, null, registry.Resolve("work"));
+```
+
+.NET has no separate plain-relative move entry point: `MouseMoveSmoothAsync` *is* the segmented relative
+move, so a `null` profile keeps that method's existing uniform-split behavior instead of delegating to
+another function. The degrades-to-the-plain-move contract still holds, expressed against this method. A
+profile move sends only the step offsets, like the other ports.
+
 ## Repository Layout
 
 | Path | Purpose |

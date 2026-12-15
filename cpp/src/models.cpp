@@ -1,9 +1,13 @@
 #include "mkp/models.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <sstream>
 
+#include "mkp/error.hpp"
 #include "mkp/keycodes.hpp"
 
 namespace mkp {
@@ -85,6 +89,341 @@ std::vector<std::string> AJSON2LogOption::cli_args() const {
 }
 
 std::vector<std::string> AHTTPBaseOption::cli_args() const { return ahttpbase.empty() ? std::vector<std::string>{} : std::vector<std::string>{ahttpbase}; }
+
+namespace {
+
+constexpr double PROFILE_PI = 3.14159265358979323846;
+
+/* Default punch breakpoints, matching js/mkp-generator.js. */
+constexpr double DEFAULT_PUNCH_RISE_T = 0.18;
+constexpr double DEFAULT_PUNCH_CRUISE = 0.75;
+constexpr double DEFAULT_PUNCH_RAMP_T = 0.68;
+
+/* punch_shape samples the punch curve: rise to cruise by rise_t, hold to ramp_t,
+   then ramp to end over the tail. */
+double punch_shape(double t, const MotionProfilePunch &punch) {
+  auto rise_t = punch.rise_t;
+  auto ramp_t = punch.ramp_t;
+  if (rise_t <= 0.02 || rise_t >= 0.98) {
+    rise_t = DEFAULT_PUNCH_RISE_T;
+  }
+  if (ramp_t <= rise_t || ramp_t > 1) {
+    ramp_t = DEFAULT_PUNCH_RAMP_T;
+  }
+  auto cruise = punch.cruise;
+  auto end = punch.end;
+  if (cruise < 0 || cruise > 1) {
+    cruise = DEFAULT_PUNCH_CRUISE;
+  }
+  if (end < 0 || end > 1) {
+    end = 1;
+  }
+  if (t < rise_t) {
+    return (t / rise_t) * cruise;
+  }
+  if (t < ramp_t) {
+    return cruise;
+  }
+  return cruise + (end - cruise) * ((t - ramp_t) / (1 - ramp_t));
+}
+
+/* bulge_arc_length is the sampled length of the bow of amplitude a over a chord
+   of length d. */
+double bulge_arc_length(double d, double a) {
+  constexpr int samples = 48;
+  double length = 0;
+  double prev_x = 0;
+  double prev_y = 0;
+  for (int k = 0; k <= samples; ++k) {
+    const auto t = static_cast<double>(k) / samples;
+    const auto x = d * t;
+    const auto y = a * std::sin(PROFILE_PI * t);
+    if (k > 0) {
+      length += std::hypot(x - prev_x, y - prev_y);
+    }
+    prev_x = x;
+    prev_y = y;
+  }
+  return length;
+}
+
+/* solve_bulge_amplitude binary-searches the bow amplitude whose arc length is
+   ratio x chord, matching js/mkp-synth.js. */
+double solve_bulge_amplitude(double d, double ratio) {
+  const auto target = ratio * d;
+  auto lo = 0.0;
+  auto hi = 2 * d;
+  for (int i = 0; i < 18; ++i) {
+    const auto mid = (lo + hi) / 2;
+    if (bulge_arc_length(d, mid) < target) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return (lo + hi) / 2;
+}
+
+/* pseudo_noise is a deterministic [-1,1] draw per step index, standing in for
+   the browser's per-step Gaussian tremor so a profile replays identically. */
+double pseudo_noise(int k) {
+  const auto x = std::sin(static_cast<double>(k) * 12.9898) * 43758.5453;
+  return (x - std::floor(x)) * 2 - 1;
+}
+
+double round_half_away(double v) { return v < 0 ? std::ceil(v - 0.5) : std::floor(v + 0.5); }
+
+} // namespace
+
+MotionProfile parse_motion_profile(const std::string &data) {
+  nlohmann::json document;
+  try {
+    document = nlohmann::json::parse(data);
+  } catch (const nlohmann::json::exception &error) {
+    throw MkpError(std::string{"motion profile: "} + error.what());
+  }
+  MotionProfile profile;
+  profile.format = document.value("format", "");
+  if (profile.format != MOTION_PROFILE_FORMAT) {
+    throw MkpError("motion profile: format \"" + profile.format + "\", want \"" + MOTION_PROFILE_FORMAT + "\"");
+  }
+  profile.unit = document.value("unit", "");
+  const auto fitts = document.contains("fitts") ? document["fitts"] : nlohmann::json::object();
+  profile.fitts.a_ms = fitts.value("a_ms", 0.0);
+  profile.fitts.b_ms_per_bit = fitts.value("b_ms_per_bit", 0.0);
+  const auto speed = document.contains("speed") ? document["speed"] : nlohmann::json::object();
+  if (speed.contains("template") && speed["template"].is_array()) {
+    for (const auto &value : speed["template"]) {
+      profile.speed.template_values.push_back(value.get<double>());
+    }
+  }
+  profile.speed.template_points = speed.value("templatePoints", 0);
+  if (speed.contains("meanTerminalRatio") && !speed["meanTerminalRatio"].is_null()) {
+    profile.speed.mean_terminal_ratio = speed["meanTerminalRatio"].get<double>();
+  }
+  if (speed.contains("punch") && speed["punch"].is_object()) {
+    const auto &punch = speed["punch"];
+    MotionProfilePunch parsed;
+    parsed.rise_t = punch.value("riseT", DEFAULT_PUNCH_RISE_T);
+    parsed.cruise = punch.value("cruise", DEFAULT_PUNCH_CRUISE);
+    parsed.ramp_t = punch.value("rampT", DEFAULT_PUNCH_RAMP_T);
+    parsed.end = punch.value("end", 1.0);
+    profile.speed.punch = parsed;
+  }
+  int positive = 0;
+  for (const auto value : profile.speed.template_values) {
+    if (std::isnan(value) || value < 0) {
+      throw MkpError("motion profile: template value is negative or NaN");
+    }
+    if (value > 0) {
+      ++positive;
+    }
+  }
+  if (profile.speed.template_values.size() < 4 || positive == 0) {
+    throw MkpError("motion profile: template needs at least 4 non-negative values with one positive");
+  }
+  if (document.contains("style") && document["style"].is_object()) {
+    const auto &style = document["style"];
+    const auto read_stat = [&style](const char *key) -> std::optional<MotionProfileStat> {
+      if (!style.contains(key) || !style[key].is_object()) {
+        return std::nullopt;
+      }
+      const auto &block = style[key];
+      MotionProfileStat stat;
+      stat.mean = block.value("mean", 0.0);
+      stat.std_dev = block.value("std", 0.0);
+      stat.count = block.value("count", 0);
+      return stat;
+    };
+    profile.style.detour_ratio = read_stat("detourRatio");
+    profile.style.reversals = read_stat("reversals");
+    profile.style.jitter_px = read_stat("jitterPx");
+  }
+  return profile;
+}
+
+MotionProfile load_motion_profile(const std::string &path) {
+  std::ifstream stream(path);
+  if (!stream) {
+    throw MkpError("motion profile: cannot read " + path);
+  }
+  const auto data = std::string{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
+  return parse_motion_profile(data);
+}
+
+std::vector<double> motion_profile_template(const MotionProfile &profile, int n) {
+  if (n < 2) {
+    n = 2;
+  }
+  std::vector<double> out(static_cast<std::size_t>(n));
+  const auto &src = profile.speed.template_values;
+  if (profile.speed.punch) {
+    for (int k = 0; k < n; ++k) {
+      const auto t = static_cast<double>(k) / (n - 1);
+      out[static_cast<std::size_t>(k)] = std::max(0.02, punch_shape(t, *profile.speed.punch));
+    }
+    return out;
+  }
+  for (int k = 0; k < n; ++k) {
+    const auto t = static_cast<double>(k) / (n - 1);
+    const auto pos = t * static_cast<double>(src.size() - 1);
+    auto i0 = static_cast<int>(std::floor(pos));
+    auto i1 = i0 + 1;
+    if (i1 > static_cast<int>(src.size()) - 1) {
+      i1 = static_cast<int>(src.size()) - 1;
+    }
+    const auto frac = pos - static_cast<double>(i0);
+    auto v = src[static_cast<std::size_t>(i0)] + (src[static_cast<std::size_t>(i1)] - src[static_cast<std::size_t>(i0)]) * frac;
+    if (v < 0.02) {
+      v = 0.02;
+    }
+    out[static_cast<std::size_t>(k)] = v;
+  }
+  return out;
+}
+
+double motion_profile_move_time(const MotionProfile &profile, double index_of_difficulty) {
+  auto mt = profile.fitts.a_ms + profile.fitts.b_ms_per_bit * index_of_difficulty;
+  if (mt < 80) {
+    mt = 80;
+  }
+  if (mt > 3000) {
+    mt = 3000;
+  }
+  return mt;
+}
+
+std::vector<MotionProfileStep> motion_profile_steps(const MotionProfile &profile, double from_x, double from_y, double to_x, double to_y,
+                                                    double width) {
+  constexpr int n = 24;
+  const auto dx0 = to_x - from_x;
+  const auto dy0 = to_y - from_y;
+  const auto d = std::hypot(dx0, dy0);
+  if (width <= 0) {
+    width = 28;
+  }
+  const auto id = std::log2(d / width + 1);
+  const auto mt_ms = motion_profile_move_time(profile, id);
+  if (d < 2) {
+    return {MotionProfileStep{static_cast<int>(round_half_away(dx0)), static_cast<int>(round_half_away(dy0)), 16}};
+  }
+
+  const auto tpl = motion_profile_template(profile, n);
+  std::vector<double> cum(static_cast<std::size_t>(n), 0);
+  const auto dtau = 1.0 / (n - 1);
+  double area = 0;
+  for (int k = 1; k < n; ++k) {
+    area += ((tpl[static_cast<std::size_t>(k - 1)] + tpl[static_cast<std::size_t>(k)]) / 2) * dtau;
+    cum[static_cast<std::size_t>(k)] = area;
+  }
+  auto sum = cum[static_cast<std::size_t>(n - 1)];
+  if (sum == 0) {
+    sum = 1;
+  }
+
+  auto ratio = profile.style.detour_ratio ? profile.style.detour_ratio->mean : 1.0;
+  if (ratio < 1 || ratio > 2.2) {
+    ratio = 1;
+  }
+  auto bulge = 0.0;
+  if (ratio > 1.02 && d >= 8) {
+    bulge = solve_bulge_amplitude(d, ratio);
+  }
+  auto revs = profile.style.reversals ? round_half_away(profile.style.reversals->mean) : 0.0;
+  auto weave = 0.0;
+  if (revs > 0 && d >= 24) {
+    weave = std::min(revs * 1.2, 5.0);
+  }
+  auto jitter = profile.style.jitter_px ? profile.style.jitter_px->mean : 0.0;
+  if (jitter < 0) {
+    jitter = 0;
+  }
+  if (jitter > 6) {
+    jitter = 6;
+  }
+
+  const auto nx = -dy0 / d;
+  const auto ny = dx0 / d;
+  const auto step_ms = mt_ms / (n - 1);
+  std::vector<MotionProfileStep> out;
+  out.reserve(static_cast<std::size_t>(n - 1));
+  auto px = round_half_away(from_x);
+  auto py = round_half_away(from_y);
+  const auto total_dx = round_half_away(to_x) - px;
+  const auto total_dy = round_half_away(to_y) - py;
+  for (int k = 1; k < n; ++k) {
+    const auto t = cum[static_cast<std::size_t>(k)] / sum;
+    auto off = bulge * std::sin(PROFILE_PI * t) + weave * std::sin(revs * PROFILE_PI * t);
+    if (jitter > 0) {
+      /* Tapers to zero at both ends, like the browser synthesizer's tremor. */
+      off += jitter * pseudo_noise(k) * std::sin(PROFILE_PI * t);
+    }
+    const auto x = round_half_away(from_x + total_dx * t + nx * off);
+    const auto y = round_half_away(from_y + total_dy * t + ny * off);
+    out.push_back(MotionProfileStep{static_cast<int>(x - px), static_cast<int>(y - py), step_ms});
+    px = x;
+    py = y;
+  }
+  return out;
+}
+
+void MotionProfileRegistry::add(const std::string &id, const MotionProfile &profile) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (profiles_.find(id) == profiles_.end()) {
+    order_.push_back(id);
+  }
+  profiles_[id] = profile;
+}
+
+void MotionProfileRegistry::load(const std::string &id, const std::string &path) { add(id, load_motion_profile(path)); }
+
+std::vector<std::string> MotionProfileRegistry::list() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return order_;
+}
+
+void MotionProfileRegistry::set_default(const std::string &id) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (id.empty()) {
+    default_id_.clear();
+    return;
+  }
+  if (profiles_.find(id) == profiles_.end()) {
+    throw MkpError("motion profile registry: no profile \"" + id + "\"");
+  }
+  default_id_ = id;
+}
+
+bool MotionProfileRegistry::remove(const std::string &id) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (profiles_.find(id) == profiles_.end()) {
+    return false;
+  }
+  profiles_.erase(id);
+  const auto it = std::find(order_.begin(), order_.end(), id);
+  if (it != order_.end()) {
+    order_.erase(it);
+  }
+  if (default_id_ == id) {
+    default_id_.clear();
+  }
+  return true;
+}
+
+const MotionProfile *MotionProfileRegistry::resolve(const std::string &id) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const auto it = profiles_.find(id);
+  return it == profiles_.end() ? nullptr : &it->second;
+}
+
+const MotionProfile *MotionProfileRegistry::default_profile() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (default_id_.empty()) {
+    return nullptr;
+  }
+  const auto it = profiles_.find(default_id_);
+  return it == profiles_.end() ? nullptr : &it->second;
+}
 
 int mouse_button_mask(const std::string &name) {
   std::string normalized;

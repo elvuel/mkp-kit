@@ -69,6 +69,7 @@ All paths below are relative to `mkp-kit/cpp/`.
 | `ajson2log` | `sfport.ajson2log(opt)` / `controller.ajson2log(opt)` | `std::string` |
 | `adumj` | `sfport.adumj(path)` / `controller.adumj(path)` | `ActionDump` |
 | `m10` | `sfport.mouse10(opt)` / `controller.mouse_move(...)` | No structured output |
+| `m10` (profiled) | `controller.mouse_move_smooth(x, y, 0, opt, profile)` | No structured output |
 | `kpad` | `sfport.kpad(opt)` / `type_text(...)` / `controller.type_text(...)` | No structured output |
 
 ## Debug Output and Timeout Diagnosis
@@ -99,6 +100,8 @@ For serial troubleshooting, prefer this order:
 | `AHTTPBase` | `ahttpbase` output |
 | `SerialPortStatus` | Current serial status snapshot |
 | `LogOption` / `JoinOption` / `AGetOption` and related types | Directive option builders |
+| `MotionProfile` and its nested `MotionProfileFitts` / `MotionProfilePunch` / `MotionProfileSpeed` / `MotionProfileStat` / `MotionProfileStyle` | The `mkp-motion-profile/1` artifact from `trajectory-collector`; parsed by `parse_motion_profile` / `load_motion_profile` and held by `MotionProfileRegistry` |
+| `MotionProfileStep` | One synthesized m10 step (`rel_x` / `rel_y` / `delay_ms`) from `motion_profile_steps` |
 
 ## Controller / HTTP API / CLI Map
 
@@ -122,6 +125,30 @@ For serial troubleshooting, prefer this order:
 - CLI: `src/cli.cpp`
 - file server: `src/file_server.cpp`
 - converter: `src/converter.cpp` and `src/bin/*.cpp`
+
+## Motion Profiles
+
+`src/models.cpp` parses the `mkp-motion-profile/1` artifact exported by `trajectory-collector` and replays it as `m10` steps through `Controller::mouse_move_smooth(rel_x, rel_y, duration_ms, option, profile)`.
+
+Read functions: `parse_motion_profile(data)` validates the format tag and the template, `load_motion_profile(path)` reads and parses from disk; both throw `MkpError`. Synthesis free functions: `motion_profile_template(profile, n)` resamples the speed template or samples the punch curve, `motion_profile_move_time(profile, id)` applies the Fitts fit clamped to 80-3000 ms, and `motion_profile_steps(profile, from, to, width)` builds the step sequence.
+
+C++ has no separate plain-relative move entry point: `mouse_move_smooth` *is* the segmented relative move, so a `nullptr` profile keeps that method's existing uniform-split behavior instead of delegating to another function. The degrades-to-the-plain-move contract still holds, expressed against this method.
+
+Registry:
+
+| Method | Behavior |
+|---|---|
+| `add(id, p)` | store `p` under `id`, replacing any previous profile |
+| `load(id, path)` | read and parse `path`, then `add` |
+| `list()` | stored ids in insertion order |
+| `set_default(id)` | mark `id` as default; `""` clears it; an unknown id throws `MkpError` |
+| `remove(id)` | drop `id`, clearing the default when it was the removed one |
+| `resolve(id)` | the profile for `id`, or `nullptr` when it is absent |
+| `default_profile()` | the default profile, or `nullptr` when none is set |
+
+A missing id resolves to `nullptr`, never an exception, and `mouse_move_smooth` turns a `nullptr` profile into its plain segmented move, so a possibly-absent profile can be passed straight through.
+
+`speed.punch` is optional: when present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` punch breakpoints, and when absent the speed template is used instead.
 
 ## Current Gaps
 

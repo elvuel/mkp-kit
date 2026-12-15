@@ -273,6 +273,10 @@ fn list_command(args: ListArgs) -> std::result::Result<Value, CliError> {
 }
 
 fn start_record_command(args: RecordStartArgs) -> std::result::Result<Value, CliError> {
+    let log_name = args.log_name.trim();
+    if log_name.is_empty() {
+        return Err(CliError::Message("log_name is required".to_string()));
+    }
     request_json(
         Method::POST,
         "/api/v1/directives/alog",

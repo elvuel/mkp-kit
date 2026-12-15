@@ -82,6 +82,7 @@ This file only keeps Node.js / TypeScript-specific content:
 | `aversion` | `aversion()` / `Controller.aversion()` / `sfport.aversion()` | `MKPVersion` |
 | `ainsp` | `ainsp()` / `ainspect()` / `Controller.ainsp()` / `Controller.ainspect()` | `LogInfo` |
 | `m10` | `m10()` / `sfport.mouse10()` / `Controller.mouseMove()` | no structured output |
+| `m10` (profiled) | `Controller.mouseMoveRelative()` with a `profile` argument | no structured output |
 | `kpad` | `typeText()` / `keyTap()` / `sfport.keypad()` / `Controller.keyTap()` | no structured output |
 
 ## Output Parser Index
@@ -121,6 +122,7 @@ Node registers parsers in `src/parser.ts`.
 
 - `src/helper.ts`: helper functions such as `m10`, `typeText`, `keyTap`, `keyDown`, `keyUp`, and `keyPresses`
 - `src/controller.ts`: higher-level recording, replay, filesystem, keyboard, and mouse orchestration
+- `src/motion_profile.ts`: `mkp-motion-profile/1` parsing, the profile registry, and step synthesis
 - `src/cli.ts`: `mkp` serial CLI
 - `src/client.ts`: `mkp-client` HTTP client CLI
 - `src/server.ts`: HTTP server

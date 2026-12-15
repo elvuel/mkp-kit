@@ -83,7 +83,7 @@ This file only keeps Java-specific content:
 | `astop` | `SFSerialPort.stopRecording()` | `String` |
 | `acancel` | `SFSerialPort.cancelReplay()` | `Object` |
 | `aplay` | `SFSerialPort.startReplaying(logName, delay)` | `void` |
-| `m10` | `SFSerialPort.mouse10(option)` / `Controller.mouse10(option)` | no structured output |
+| `m10` | `SFSerialPort.mouse10(option)` / `Controller.mouse10(option)` / `Controller.mouseMove(button, relX, relY, intervalMs, option)` / `Controller.mouseMoveProfile(button, relX, relY, profile)` | no structured output |
 | `kpad` | `SFSerialPort.keypad(option)` / `Controller.keypad(option)` / `Controller.typeText(text, option)` / `DeviceHelpers.typeText(sfport, text, option)` | no structured output |
 
 ## Output Parser Index
@@ -120,6 +120,8 @@ Java registers parsers in `core/src/main/java/io/github/elvuel/mkpkit/java/Direc
 | `Models.SerialPortStatus` | `snapshotStatus()` output |
 | `Models.LogOption` / `Models.JoinOption` / `Models.WifiAutoOption` / `Models.AGetOption` / `Models.APutOption` / `Models.AJson2LogOption` / `Models.AHttpBaseOption` | directive option types |
 | `M10Option` / `KpadOption` | mouse / keyboard option types |
+| `Models.MotionProfile` and its nested `MotionProfileFitts` / `MotionProfilePunch` / `MotionProfileSpeed` / `MotionProfileStat` / `MotionProfileStyle` | the `mkp-motion-profile/1` artifact from `trajectory-collector`; parsed by `MotionProfiles.parse` / `MotionProfiles.load` and held by `MotionProfiles.Registry` |
+| `Models.MotionStep` | one synthesized m10 step (`dx` / `dy` / `delayMs`) from `MotionProfiles.steps` |
 
 ## CLI / Client / Server / Converter Mapping
 

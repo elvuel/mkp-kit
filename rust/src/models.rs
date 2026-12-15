@@ -509,6 +509,79 @@ impl MouseMoveOffset {
     }
 }
 
+/// MotionProfileFitts carries the Fitts-law fit that sets each move's duration.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct MotionProfileFitts {
+    #[serde(default, rename = "a_ms")]
+    pub a_ms: f64,
+    #[serde(default, rename = "b_ms_per_bit")]
+    pub b_ms_per_bit: f64,
+}
+
+/// MotionProfilePunch holds custom punch-curve breakpoints. Absent means the
+/// built-in breakpoints apply.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct MotionProfilePunch {
+    #[serde(rename = "riseT")]
+    pub rise_t: f64,
+    #[serde(rename = "cruise")]
+    pub cruise: f64,
+    #[serde(rename = "rampT")]
+    pub ramp_t: f64,
+    #[serde(rename = "end")]
+    pub end: f64,
+}
+
+/// MotionProfileSpeed carries the normalized speed template every move follows.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct MotionProfileSpeed {
+    #[serde(default)]
+    pub template: Vec<f64>,
+    #[serde(default, rename = "templatePoints")]
+    pub template_points: usize,
+    #[serde(default, rename = "meanTerminalRatio")]
+    pub mean_terminal_ratio: Option<f64>,
+    #[serde(default)]
+    pub punch: Option<MotionProfilePunch>,
+}
+
+/// MotionProfileStat is one {mean, std, count} shaping statistic.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+pub struct MotionProfileStat {
+    #[serde(default)]
+    pub mean: f64,
+    #[serde(default)]
+    pub std: f64,
+    #[serde(default)]
+    pub count: usize,
+}
+
+/// MotionProfileStyle carries the per-move shaping statistics.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct MotionProfileStyle {
+    #[serde(default, rename = "detourRatio")]
+    pub detour_ratio: Option<MotionProfileStat>,
+    #[serde(default)]
+    pub reversals: Option<MotionProfileStat>,
+    #[serde(default, rename = "jitterPx")]
+    pub jitter_px: Option<MotionProfileStat>,
+}
+
+/// MotionProfile is one parsed mkp-motion-profile/1 document.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct MotionProfile {
+    #[serde(default)]
+    pub format: String,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub fitts: MotionProfileFitts,
+    #[serde(default)]
+    pub speed: MotionProfileSpeed,
+    #[serde(default)]
+    pub style: MotionProfileStyle,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct KpadOption {
     #[serde(default)]

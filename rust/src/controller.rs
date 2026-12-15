@@ -3,8 +3,9 @@ use crate::helper::auto_m10_duration;
 use crate::models::{
     AGetOption, AHTTPBase, AHTTPBaseOption, AJSON2LogOption, APutOption, ActionDump, FileSystem,
     Heartbeat, JoinOption, KpadOption, LogInfo, LogLength, LogOption, M10Option, MKPVersion,
-    MouseMoveOffset, SN, SerialPortStatus, WifiAutoOption, mouse_button_mask,
+    MotionProfile, MouseMoveOffset, SN, SerialPortStatus, WifiAutoOption, mouse_button_mask,
 };
+use crate::motion_profile::motion_profile_steps;
 use crate::parser::ParsedOutput;
 use crate::sdk::{
     SFSerialPort, adownload_from_mkp, adumj, ahttpbase, ainspect, ajson2log, alive, alog, astop,
@@ -432,6 +433,42 @@ impl Controller {
         }
 
         self.mouse_release_all(opt)
+    }
+
+    /// mouse_move_profile moves relative to (rel_x, rel_y) along the shaped path
+    /// of a motion profile: step displacements follow the profile's speed
+    /// template and each step's delay follows its Fitts-law move time.
+    ///
+    /// A None profile falls back to a plain mouse_move, so callers can pass a
+    /// registry-resolved profile that may be absent without branching.
+    pub fn mouse_move_profile(
+        &mut self,
+        button: &str,
+        rel_x: i32,
+        rel_y: i32,
+        profile: Option<&MotionProfile>,
+    ) -> Result<()> {
+        let Some(profile) = profile else {
+            return self.mouse_move(button, rel_x, rel_y, Duration::ZERO, None);
+        };
+
+        let button_mask = mouse_button_mask(button);
+        for (dx, dy, delay) in motion_profile_steps(profile, [0.0, 0.0], [rel_x as f64, rel_y as f64], 28.0)
+        {
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let mut directive = M10Option::default().set_x(dx).set_y(dy);
+            if let Some(button_mask) = button_field(button_mask) {
+                directive = directive.set_button(button_mask);
+            }
+            self.sfport.mouse10(directive)?;
+            if delay > Duration::ZERO {
+                thread::sleep(delay);
+            }
+        }
+
+        Ok(())
     }
 
     pub fn mouse_move_offsets(

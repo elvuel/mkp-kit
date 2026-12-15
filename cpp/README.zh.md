@@ -154,6 +154,36 @@ build\mkp-log2json.exe .\sample.log .\sample.json
 build\mkp-file-server.exe -r .\file_root -p 8080
 ```
 
+### 运动特征
+
+`include/mkp/models.hpp` 与 `src/models.cpp` 解析 `trajectory-collector` 导出的
+`mkp-motion-profile/1` 产物，并通过 `Controller::mouse_move_smooth` 把它重放为
+`m10` 步骤：每步位移跟随特征的速度模板，每步延时跟随其斐茨定律移动耗时。
+
+C++ 解析器读取的字段：
+
+- `format`：必须严格等于 `mkp-motion-profile/1`（`mkp::MOTION_PROFILE_FORMAT`），其他标签会被 `parse_motion_profile` 以 `MkpError` 拒绝。
+- `fitts.a_ms` / `fitts.b_ms_per_bit`：移动耗时拟合 `MT = a_ms + b_ms_per_bit * ID`，由 `motion_profile_move_time` 夹到 80-3000 ms 区间。
+- `speed.template` / `speed.templatePoints`：每次移动都要重采样到的归一化速度曲线；至少需要四个非负值且其中至少一个为正。
+- `speed.punch`（可选）：自定义 punch 断点 `{riseT, cruise, rampT, end}`。存在时会替换内置的 `0.18` / `0.75` / `0.68` / `1.0` 断点，此时 `motion_profile_template` 采样 punch 曲线而不是速度模板。
+- `style.detourRatio` / `style.reversals` / `style.jitterPx`：单次移动的塑造统计量（`mean` / `std` / `count`），分别控制路径的外凸、折返与抖动。
+
+```cpp
+auto profile = mkp::load_motion_profile("profile.json");
+controller.mouse_move_smooth(320, -180, 0, std::nullopt, &profile);
+
+// 注册表中不存在的 id 会解析为 nullptr，从而保持普通的分段移动，
+// 因此可能缺失的特征无需分支判断。
+mkp::MotionProfileRegistry registry;
+registry.load("work", "profile.json");
+controller.mouse_move_smooth(320, -180, 0, std::nullopt, registry.resolve("work"));
+```
+
+C++ 没有独立的“普通相对移动”入口：`mouse_move_smooth` 本身就是分段相对移动，
+因此 `nullptr` 特征会保持该方法原有的均分行为，而不是转调另一个函数。
+“退化为普通移动”这一契约依然成立，只是以本方法为参照表述。特征移动与其他端口
+一样，只发送各步 offset。
+
 ## 仓库结构
 
 以下路径均相对于 `mkp-kit/cpp/`。

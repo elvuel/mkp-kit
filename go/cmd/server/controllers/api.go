@@ -328,6 +328,11 @@ func (a *API) handleAlog(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": err.Error()})
 		return
 	}
+	req.LogName = strings.TrimSpace(req.LogName)
+	if req.LogName == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "log_name is required"})
+		return
+	}
 
 	alogID := xid.New().String()
 	startPointX := -1

@@ -56,4 +56,20 @@ public final class Controller {
     public void mouseReleaseAll(M10Option option) throws Exception {
         DeviceHelpers.mouseReleaseAll(serialPort, option);
     }
+
+    /* mouseMove moves relative to (relX, relY), split into steps paced by intervalMs.
+       Pass button to hold a mouse button down while moving. */
+    public void mouseMove(Integer button, int relX, int relY, double intervalMs, M10Option option) throws Exception {
+        DeviceHelpers.mouseMove(serialPort, button, relX, relY, intervalMs, option);
+    }
+
+    /* mouseMoveProfile moves relative to (relX, relY) along the shaped path of a motion
+       profile: step displacements follow the profile's speed template and each step's delay
+       follows its Fitts-law move time.
+
+       A null profile degrades to a plain mouseMove, so callers can pass a registry-resolved
+       profile that may be absent without branching. */
+    public void mouseMoveProfile(Integer button, int relX, int relY, Models.MotionProfile profile) throws Exception {
+        DeviceHelpers.mouseMoveProfile(serialPort, button, relX, relY, profile);
+    }
 }

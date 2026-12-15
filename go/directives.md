@@ -13,6 +13,7 @@ English | [中文](./directives.zh.md) | [Shared Command Reference](../directive
 - [Output Parser Index](#output-parser-index)
 - [Response Model Index](#response-model-index)
 - [Go-Specific Entry Points](#go-specific-entry-points)
+- [Motion Profiles](#motion-profiles)
 - [Draft or Unwrapped Commands](#draft-or-unwrapped-commands)
 - [Notes](#notes)
 
@@ -80,6 +81,7 @@ This document keeps only Go-specific material:
 | `aversion` | `helper.Aversion` | `MKPVersion` |
 | `ainsp` | `helper.AInspect` | `LogInfo` |
 | `m10` | `Mouse10` / `controller.Controller.MouseMove` | no structured output |
+| `m10` (profile-driven) | `controller.Controller.MouseMoveProfile` | no structured output |
 | `kpad` | `Keypad` / `helper.KeyTap` | no structured output |
 
 ## Output Parser Index
@@ -109,14 +111,50 @@ Go registers built-in parsers through `mkpgo.InitParsers()`.
 | `FileSystem` | `list_dir` output |
 | `ActionDump` | `adumj` output |
 | `AHTTPBase` | `ahttpbase` output |
+| `MotionProfile` | parsed `mkp-motion-profile/1` document |
+| `MotionProfileFitts` / `MotionProfileSpeed` / `MotionProfilePunch` | `fitts`, `speed`, and `speed.punch` blocks |
+| `MotionProfileStat` / `MotionProfileStyle` | `style.detourRatio` / `reversals` / `jitterPx` blocks |
 
 ## Go-Specific Entry Points
 
 - `SFSerialPort` directive methods: root package
 - `helper` package: `helper/`
 - `controller.Controller`: `controller/`
+- Motion profiles: `motion_profile.go`
 - Go client commands: `cmd/client/`
 - Go HTTP server: `cmd/server/`
+
+## Motion Profiles
+
+`motion_profile.go` parses the `mkp-motion-profile/1` artifact exported by `trajectory-collector` and replays it as `m10` steps through `controller.Controller.MouseMoveProfile(button string, relX, relY int, profile *mkpgo.MotionProfile)`.
+
+Read functions: `ParseMotionProfile(data []byte)` validates the format tag and the template, `LoadMotionProfile(path string)` reads and parses from disk. Synthesis methods on `*MotionProfile`: `Template(n)` resamples the speed template or samples the punch curve, `MoveTime(id)` applies the Fitts fit clamped to 80-3000 ms, and `Steps(from, to, width)` builds the step sequence.
+
+`button` is a button **name** string resolved through `mkpgo.CheckMouseButton`, matching `MouseMove`; other ports take a button mask here. A profile move never releases the button, so a held-button drag needs its own release.
+
+Registry:
+
+| Method | Behavior |
+|---|---|
+| `Add(id, p)` | store `p` under `id`, replacing any previous profile |
+| `Load(id, path)` | read and parse `path`, then `Add` |
+| `List()` | stored ids in insertion order |
+| `SetDefault(id)` | mark `id` as default; `""` clears it; an unknown id is an error |
+| `Remove(id)` | drop `id`, clearing the default when it was the removed one |
+| `Resolve(id)` | the profile for `id`, or `nil` when it is absent |
+| `DefaultProfile()` | the default profile, or `nil` when none is set |
+
+A missing id resolves to `nil`, never an error, and `MouseMoveProfile` turns a `nil` profile into a plain `MouseMove`, so a possibly-absent profile can be passed straight through.
+
+`speed.punch` is optional: when present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` punch breakpoints, and when absent the speed template is used instead.
+
+```go
+profile, err := mkpgo.LoadMotionProfile("profile.json")
+if err != nil {
+    panic(err)
+}
+ctrl.MouseMoveProfile("left", 320, -180, profile)
+```
 
 ## Draft or Unwrapped Commands
 

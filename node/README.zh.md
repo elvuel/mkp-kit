@@ -168,6 +168,21 @@ node .\dist\src\bin\log2json.js -f .\sample.log -o .\sample.json
 node .\dist\src\bin\file-server.js -p 8080 -r .\file_root
 ```
 
+### 运动特征
+
+`src/motion_profile.ts` 解析 `trajectory-collector` 产出的 `mkp-motion-profile/1`
+工件，并在相对移动上按 `m10` 步序列回放：每步位移跟随特征的速度模板，每步延时
+跟随其斐茨定律移动耗时。
+
+```ts
+const profile = parseMotionProfile(readFileSync("profile.json", "utf8"));
+await controller.mouseMoveRelative("", 320, -180, 0, undefined, profile);
+
+// 注册表中不存在的 id 解析为 undefined，会退化为普通的按间隔分段移动，
+// 因此可能缺失的特征无需分支即可直接传入。
+await controller.mouseMoveRelative("", 320, -180, 0, undefined, registry.resolve("work"));
+```
+
 ## 仓库结构
 
 以下路径均相对于 `mkp-kit/node/`。

@@ -12,6 +12,7 @@ English | [中文](./directives.zh.md) | [Shared Command Reference](../directive
 - [Python API Mapping](#python-api-mapping)
 - [Common Exceptions and Debugging](#common-exceptions-and-debugging)
 - [Response Model Index](#response-model-index)
+- [Motion Profiles](#motion-profiles)
 - [Controller HTTP API and CLI Mapping](#controller-http-api-and-cli-mapping)
 - [MCP Server Tool Mapping](#mcp-server-tool-mapping)
 - [Notes](#notes)
@@ -80,6 +81,7 @@ This document keeps only Python-specific material:
 | `aversion` | `aversion()` | `MKPVersion` |
 | `ainsp` | `ainspect()` | `LogInfo` |
 | `m10` | `mouse10()` | no structured output |
+| `m10` (profile-driven) | `mouse_move_profile()` / `Controller.mouse_move_profile()` | `None` |
 | `kpad` | `keypad()` / `key_tap()` | no structured output |
 
 ## Common Exceptions and Debugging
@@ -104,6 +106,38 @@ This is one of the strongest Python-specific troubleshooting features compared w
 | `FileSystem` | `list_dir` output |
 | `ActionDump` | `adumj` output |
 | `AHTTPBase` | `ahttpbase` output |
+| `MotionProfile` | parsed `mkp-motion-profile/1` document |
+| `MotionProfileFitts` / `MotionProfileSpeed` / `MotionProfilePunch` | `fitts`, `speed`, and `speed.punch` blocks |
+| `MotionProfileStat` / `MotionProfileStyle` | `style.detourRatio` / `reversals` / `jitterPx` blocks |
+
+## Motion Profiles
+
+`src/mkp_python/sdk.py` parses the `mkp-motion-profile/1` artifact exported by `trajectory-collector` and replays it as `m10` steps through `mouse_move_profile(sfport, rel_x, rel_y, profile, button)` and `Controller.mouse_move_profile(rel_x, rel_y, profile, button)`.
+
+Read functions: `parse_motion_profile(data)` validates the format tag and the template, `load_motion_profile(path)` reads and parses from disk. Synthesis functions: `motion_profile_template(profile, n)` resamples the speed template or samples the punch curve, `motion_profile_move_time(profile, id)` applies the Fitts fit clamped to 80-3000 ms, and `motion_profile_steps(profile, from_xy, to_xy, width)` builds the `(dx, dy, delay_ms)` sequence.
+
+`button` accepts a button **name** resolved through `check_mouse_button`, or a raw mask `int`, matching Go. A profile move never releases the button, so a held-button drag needs its own release.
+
+Registry:
+
+| Method | Behavior |
+|---|---|
+| `add(profile_id, profile)` | store the profile under `profile_id`, replacing any previous one |
+| `load(profile_id, path)` | read and parse `path`, then `add` |
+| `list()` | stored ids in insertion order |
+| `set_default(profile_id)` | mark `profile_id` as default; `None` clears it; an unknown id raises `KeyError` |
+| `remove(profile_id)` | drop `profile_id`, clearing the default when it was the removed one |
+| `resolve(profile_id)` | the profile for `profile_id`, or `None` when it is absent |
+| `default_profile()` | the default profile, or `None` when none is set |
+
+A missing id resolves to `None`, never an exception, and `mouse_move_profile` turns a `None` profile into a plain `mouse_move`, so a possibly-absent profile can be passed straight through.
+
+`speed.punch` is optional: when present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` punch breakpoints, and when absent the speed template is used instead.
+
+```python
+profile = load_motion_profile("profile.json")
+controller.mouse_move_profile(320, -180, profile, button=1)
+```
 
 ## Controller HTTP API and CLI Mapping
 

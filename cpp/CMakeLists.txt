@@ -104,6 +104,7 @@ if(MKP_CPP_BUILD_TESTS)
     tests/helper_tests.cpp
     tests/converter_tests.cpp
     tests/file_server_tests.cpp
+    tests/motion_profile_tests.cpp
   )
   target_link_libraries(mkp_cpp_tests PRIVATE mkp_cpp Catch2::Catch2WithMain)
   include(CTest)

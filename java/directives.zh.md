@@ -83,7 +83,7 @@
 | `astop` | `SFSerialPort.stopRecording()` | `String` |
 | `acancel` | `SFSerialPort.cancelReplay()` | `Object` |
 | `aplay` | `SFSerialPort.startReplaying(logName, delay)` | `void` |
-| `m10` | `SFSerialPort.mouse10(option)` / `Controller.mouse10(option)` | 无结构化输出 |
+| `m10` | `SFSerialPort.mouse10(option)` / `Controller.mouse10(option)` / `Controller.mouseMove(button, relX, relY, intervalMs, option)` / `Controller.mouseMoveProfile(button, relX, relY, profile)` | 无结构化输出 |
 | `kpad` | `SFSerialPort.keypad(option)` / `Controller.keypad(option)` / `Controller.typeText(text, option)` / `DeviceHelpers.typeText(sfport, text, option)` | 无结构化输出 |
 
 ## 输出解析索引
@@ -120,6 +120,8 @@ Java 在 `core/src/main/java/io/github/elvuel/mkpkit/java/DirectiveParsing.java`
 | `Models.SerialPortStatus` | `snapshotStatus()` 输出 |
 | `Models.LogOption` / `Models.JoinOption` / `Models.WifiAutoOption` / `Models.AGetOption` / `Models.APutOption` / `Models.AJson2LogOption` / `Models.AHttpBaseOption` | directive option 类型 |
 | `M10Option` / `KpadOption` | 鼠标 / 键盘 option 类型 |
+| `Models.MotionProfile` 及其嵌套的 `MotionProfileFitts` / `MotionProfilePunch` / `MotionProfileSpeed` / `MotionProfileStat` / `MotionProfileStyle` | `trajectory-collector` 产出的 `mkp-motion-profile/1` 工件；由 `MotionProfiles.parse` / `MotionProfiles.load` 解析，由 `MotionProfiles.Registry` 持有 |
+| `Models.MotionStep` | `MotionProfiles.steps` 合成的一步 m10（`dx` / `dy` / `delayMs`） |
 
 ## CLI / Client / Server / Converter 对照
 

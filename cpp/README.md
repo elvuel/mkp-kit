@@ -166,6 +166,38 @@ build\mkp-log2json.exe .\sample.log .\sample.json
 build\mkp-file-server.exe -r .\file_root -p 8080
 ```
 
+### Motion Profiles
+
+`include/mkp/models.hpp` and `src/models.cpp` parse the `mkp-motion-profile/1`
+artifact produced by `trajectory-collector` and replay it as `m10` steps through
+`Controller::mouse_move_smooth`: each step's displacement follows the profile's
+speed template and each step's delay follows its Fitts-law move time.
+
+The document fields the C++ parser reads:
+
+- `format`: must be exactly `mkp-motion-profile/1` (`mkp::MOTION_PROFILE_FORMAT`); `parse_motion_profile` rejects any other tag with `MkpError`.
+- `fitts.a_ms` / `fitts.b_ms_per_bit`: the move-time fit `MT = a_ms + b_ms_per_bit * ID`, clamped to the 80-3000 ms window by `motion_profile_move_time`.
+- `speed.template` / `speed.templatePoints`: the normalized speed curve every move is resampled onto; at least four non-negative values with one positive are required.
+- `speed.punch` (optional): custom punch breakpoints `{riseT, cruise, rampT, end}`. When present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` breakpoints and `motion_profile_template` samples the punch curve instead of the speed template.
+- `style.detourRatio` / `style.reversals` / `style.jitterPx`: per-move shaping statistics (`mean` / `std` / `count`) that bow, weave, and tremor the path.
+
+```cpp
+auto profile = mkp::load_motion_profile("profile.json");
+controller.mouse_move_smooth(320, -180, 0, std::nullopt, &profile);
+
+// A registry id that is absent resolves to nullptr, which keeps the plain
+// segmented move, so a possibly-missing profile needs no branching.
+mkp::MotionProfileRegistry registry;
+registry.load("work", "profile.json");
+controller.mouse_move_smooth(320, -180, 0, std::nullopt, registry.resolve("work"));
+```
+
+C++ has no separate plain-relative move entry point: `mouse_move_smooth` *is*
+the segmented relative move, so a `nullptr` profile keeps that method's existing
+uniform-split behavior instead of delegating to another function. The
+degrades-to-the-plain-move contract still holds, expressed against this method.
+A profile move sends only the step offsets, like the other ports.
+
 ## Repository Layout
 
 All paths below are relative to `mkp-kit/cpp/`.

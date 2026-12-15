@@ -151,6 +151,33 @@ mkp-mcp
 
 P0 + P1 + P2 + P3 通过 `stdio` 暴露十七个工具：P0 的六个只读工具 `mkp_status`、`mkp_version`、`mkp_sn`、`mkp_list_ports`、`mkp_fs_list`、`mkp_macro_list`；P1 的四个录制工具 `mkp_record_start`（`alog`）、`mkp_record_stop`（`astop`）、`mkp_cancel`（`acancel`）、`mkp_replay_status`；以及 P2 的六个工具 `mkp_replay_start`（`aplay`）、`mkp_replay_wait`、`mkp_fs_delete`（`delete_file`）、`mkp_fs_clean`（`clean_dir`）、`mkp_mouse`（`m10`）、`mkp_key`（`kpad`），以及 P3 的 `mkp_record_delete`（`record_delete`）。P2 增加了回放与服务器侧等待工具 `mkp_replay_wait`（链路上并没有回放进度 directive）、会拒绝空路径而不会默认清空工作目录根的破坏性文件清理，以及鼠标/键盘注入；破坏性工具带 `destructive` 注解，便于客户端拦截。P3 增加记录库删除：`mkp_record_delete` 删除 `mkp_fs_delete` 有意保留的 `MacroRecord` 记录行，先删设备文件再删记录行。另有 `mkp://tools` 与 `mkp://directives` 两个资源。所有工具都复用 HTTP 服务器的 `{"ok": bool, ...}` 信封，`mkp-mcp --print-spec` 可打印机器可读契约。说明文档：[`./mcp-server.zh.md`](./mcp-server.zh.md)。
 
+### 运动特征
+
+`src/mkp_python/sdk.py` 解析 `trajectory-collector` 导出的 `mkp-motion-profile/1` 产物，并通过 `mouse_move_profile()` 与 `Controller.mouse_move_profile()` 重放为 `m10` 步骤：每步位移跟随特征的速度模板，每步延时跟随其斐茨定律移动耗时。
+
+解析器读取的字段：
+
+- `format`：必须严格等于 `mkp-motion-profile/1`，其他标签会被 `parse_motion_profile` 拒绝。
+- `fitts.a_ms` / `fitts.b_ms_per_bit`：移动耗时拟合 `MT = a_ms + b_ms_per_bit * ID`，由 `motion_profile_move_time` 夹到 80-3000 ms 区间。
+- `speed.template` / `speed.templatePoints`：每次移动都要重采样到的归一化速度曲线；至少需要四个非负值且其中至少一个为正。对应的 dataclass 字段是 `speed.template_points`。
+- `speed.punch`（可选）：自定义 punch 断点 `{riseT, cruise, rampT, end}`。存在时会替换内置的 `0.18` / `0.75` / `0.68` / `1.0` 断点，此时 `motion_profile_template` 采样 punch 曲线而不是速度模板。
+- `style.detourRatio` / `style.reversals` / `style.jitterPx`：单次移动的塑造统计量（`mean` / `std` / `count`），分别控制路径的外凸、折返与抖动。它们落在 `style.detour_ratio` / `style.reversals` / `style.jitter_px` 上。
+
+```python
+from mkp_python import MotionProfileRegistry, load_motion_profile
+
+profile = load_motion_profile("profile.json")
+controller.mouse_move_profile(320, -180, profile, button=1)
+
+# 注册表中不存在的 id 会解析为 None，从而退化为普通 mouse_move，
+# 因此可能缺失的特征无需分支判断。
+registry = MotionProfileRegistry()
+registry.load("work", "profile.json")
+controller.mouse_move_profile(320, -180, registry.resolve("work"), button=1)
+```
+
+`button` 可传按键**名称**（`"left"`、`"right"`、`"both"` 等，经 `check_mouse_button` 解析）或原始掩码 `int`，与 Go 一致。特征移动只发送各步 offset，结束时不会松开按键，因此需要按住按键的拖动必须自行释放。
+
 ## 仓库结构
 
 以下路径均相对于 `mkp-kit/python/`。

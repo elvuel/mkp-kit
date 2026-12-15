@@ -168,6 +168,22 @@ node .\dist\src\bin\log2json.js -f .\sample.log -o .\sample.json
 node .\dist\src\bin\file-server.js -p 8080 -r .\file_root
 ```
 
+### Motion Profiles
+
+`src/motion_profile.ts` parses the `mkp-motion-profile/1` artifact produced by
+`trajectory-collector` and replays it as `m10` steps on the relative move:
+displacements follow the profile's speed template and each step's delay follows
+its Fitts-law move time.
+
+```ts
+const profile = parseMotionProfile(readFileSync("profile.json", "utf8"));
+await controller.mouseMoveRelative("", 320, -180, 0, undefined, profile);
+
+// A registry id that is absent resolves to undefined, which degrades to the
+// plain interval-paced move, so a possibly-missing profile needs no branching.
+await controller.mouseMoveRelative("", 320, -180, 0, undefined, registry.resolve("work"));
+```
+
 ## Repository Layout
 
 All paths below are relative to `mkp-kit/node/`.

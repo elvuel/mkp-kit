@@ -143,6 +143,34 @@ go run .\cmd\client version
 
 `cmd/client` talks to the server over HTTP and never opens the serial port. `--server/-s` (or `MKP_SERVER`, default `http://127.0.0.1:8080`) selects the server, `--mode debug` skips the bearer token entirely, and `--config` (or `MKP_CONFIG_PATH`, else `./client.json`, else `~/.mkp/client.json`) points at the file that caches the token, credentials, and version. A `401` on a managed token triggers one refresh and one retry.
 
+### Motion Profiles
+
+`motion_profile.go` parses the `mkp-motion-profile/1` artifact produced by `trajectory-collector` and replays it as `m10` steps through `Controller.MouseMoveProfile`: each step's displacement follows the profile's speed template and each step's delay follows its Fitts-law move time.
+
+The document fields the Go parser reads:
+
+- `format`: must be exactly `mkp-motion-profile/1`; `ParseMotionProfile` rejects any other tag.
+- `fitts.a_ms` / `fitts.b_ms_per_bit`: the move-time fit `MT = a_ms + b_ms_per_bit * ID`, clamped to the 80-3000 ms window by `MoveTime`.
+- `speed.template` / `speed.templatePoints`: the normalized speed curve every move is resampled onto; at least four non-negative values with one positive are required.
+- `speed.punch` (optional): custom punch breakpoints `{riseT, cruise, rampT, end}`. When present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` breakpoints and `Template` samples the punch curve instead of the template.
+- `style.detourRatio` / `style.reversals` / `style.jitterPx`: per-move shaping statistics (`mean` / `std` / `count`) that bow, weave, and tremor the path.
+
+```go
+profile, err := mkpgo.LoadMotionProfile("profile.json")
+if err != nil {
+    panic(err)
+}
+ctrl.MouseMoveProfile("left", 320, -180, profile)
+
+// A registry id that is absent resolves to nil, which degrades to a plain
+// MouseMove, so a possibly-missing profile needs no branching.
+registry := mkpgo.NewMotionProfileRegistry()
+_ = registry.Load("work", "profile.json")
+ctrl.MouseMoveProfile("left", 320, -180, registry.Resolve("work"))
+```
+
+`button` is a button **name** string (`"left"`, `"right"`, ...) resolved through `mkpgo.CheckMouseButton`, the same shape `MouseMove` takes; other ports pass a button mask here, which is recorded in [`../docs/parity-exceptions.md`](../docs/parity-exceptions.md). A profile move sends only the step offsets and never releases the button, so a held-button drag needs its own release.
+
 ## Repository Layout
 
 All paths below are relative to `mkp-kit/go/`.
@@ -152,6 +180,7 @@ All paths below are relative to `mkp-kit/go/`.
 | `go.mod` | Go module declaration with module path `github.com/elvuel/mkp-kit/go` |
 | `helper/` | business-facing helper wrappers |
 | `controller/` | higher-level mouse / keyboard controller |
+| `motion_profile.go` | `mkp-motion-profile/1` parsing, the profile registry, and step synthesis |
 | `cmd/client/` | Go client command entry points |
 | `cmd/server/` | Go HTTP server, config, and models |
 | `examples/` | `m10` / `kpad` / directive examples |

@@ -192,4 +192,6 @@ All paths below are relative to `mkp-kit/java/`.
 - `ainsp` now follows the Go-aligned `seconds` / `milsec` / `width` / `heigh` / `stpos` shape rather than treating `name` / `path` / `size` as its primary response structure.
 - `examples/directives/*` default to a real device; there is currently no Node-style `--fixture` canned-response mode.
 - `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` still return plain text rather than more specialized structured response models.
+- `Controller.mouseMove` splits a relative move into m10 steps paced by an interval, the way `python` does; there is no Java equivalent of Go's `MouseMovementSimulator` easing, so a Java move is a plain split rather than an eased path.
+- Motion profiles (`mkp-motion-profile/1` from `trajectory-collector`) live in `MotionProfiles`: `parse` / `load` validate the document, `steps` synthesizes the m10 sequence, and `MotionProfiles.Registry` holds them. `Controller.mouseMoveProfile` takes a nullable profile and degrades to `mouseMove` when it is absent.
 - When shared directive meaning changes, update the monorepo root docs first and then record the Java-specific differences under `java/`.

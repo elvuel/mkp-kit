@@ -21,8 +21,42 @@ public sealed class Controller(SFSerialPort sfPort)
     public Task KeypadReleaseAllAsync(KpadOption? option = null, CancellationToken cancellationToken = default) => DeviceHelpers.KeypadReleaseAllAsync(SerialPort, option, cancellationToken);
     public Task TypeTextAsync(string text, KpadOption? option = null, CancellationToken cancellationToken = default) => DeviceHelpers.TypeTextAsync(SerialPort, text, option, cancellationToken);
 
-    public async Task MouseMoveSmoothAsync(int relX, int relY, int durationMs, M10Option? option = null, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Move relative to (relX, relY) along the shaped path of a motion profile
+    /// when one is given: step displacements follow the profile's speed template
+    /// and each step's delay follows its Fitts-law move time.
+    ///
+    /// A null profile falls back to the plain segmented move, so callers can pass
+    /// a registry-resolved profile that may be absent without branching.
+    /// </summary>
+    public async Task MouseMoveSmoothAsync(int relX, int relY, int durationMs, M10Option? option = null, MotionProfile? profile = null, CancellationToken cancellationToken = default)
     {
+        if (profile is not null)
+        {
+            foreach (var step in MotionProfileSynth.Steps(profile, 0, 0, relX, relY, 28))
+            {
+                if (step.RelX == 0 && step.RelY == 0)
+                {
+                    continue;
+                }
+
+                var next = option is null ? new M10Option() : new M10Option().WithAsync(option.AsyncMode).WithSyncIgnoreOutput(option.SyncIgnoreOutput);
+                if (option?.SyncOutputTimeoutMs is int timeoutMs)
+                {
+                    next.WithSyncOutputTimeout(timeoutMs);
+                }
+
+                next.SetX(step.RelX).SetY(step.RelY);
+                await SerialPort.Mouse10Async(next, cancellationToken);
+                if (step.DelayMs > 0)
+                {
+                    await Task.Delay((int)Math.Round(step.DelayMs), cancellationToken);
+                }
+            }
+
+            return;
+        }
+
         var steps = StepCount(durationMs, relX, relY);
         var xs = SplitAxis(relX, steps);
         var ys = SplitAxis(relY, steps);

@@ -58,7 +58,8 @@ public:
   void mouse_up(std::optional<M10Option> option = std::nullopt);
   void mouse_click(const std::string &button, bool twice = false, int sleep_interval_ms = 0, std::optional<M10Option> option = std::nullopt);
   void mouse_scroll(const std::string &dir, int steps, int sleep_interval_ms = 0, std::optional<M10Option> option = std::nullopt);
-  void mouse_move_smooth(int rel_x, int rel_y, int duration_ms = 0, std::optional<M10Option> option = std::nullopt);
+  void mouse_move_smooth(int rel_x, int rel_y, int duration_ms = 0, std::optional<M10Option> option = std::nullopt,
+                         const MotionProfile *profile = nullptr);
 
 private:
   SFSerialPort sfport_;

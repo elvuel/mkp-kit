@@ -35,6 +35,7 @@ import {
   typeText
 } from "./helper.js";
 import { buildAlogArgs, composeLogDirectory, composeLogFullpath, SFSerialPort } from "./sdk.js";
+import { MotionProfile, motionProfileSteps } from "./motion_profile.js";
 
 const DEFAULT_CLICK_SLEEP_MS = 120;
 const DEFAULT_M10_STEP_MS = 8;
@@ -352,17 +353,45 @@ export class Controller {
     await this.mouseMoveRelative("", x, y, 0, option);
   }
 
+  /**
+   * mouseMoveRelative moves relative to (relX, relY).
+   *
+   * When a profile is supplied the move follows that motion profile's shaped
+   * path instead: step displacements follow its speed template and each step's
+   * delay follows its Fitts-law move time. An absent profile degrades to the
+   * plain interval-paced move, so a registry-resolved profile that may be
+   * missing can be passed without branching.
+   */
   async mouseMoveRelative(
     button: string,
     relX: number,
     relY: number,
     intervalMs: number,
-    option?: M10Option
+    option?: M10Option,
+    profile?: MotionProfile
   ): Promise<void> {
     if (relX === 0 && relY === 0) {
       return;
     }
     const buttonMask = mouseButtonMask(button);
+    if (profile) {
+      for (const [dx, dy, delayMs] of motionProfileSteps(profile, [0, 0], [relX, relY])) {
+        if (dx === 0 && dy === 0) {
+          continue;
+        }
+        const directive = baseM10Option(option).setX(dx).setY(dy);
+        const field = buttonField(buttonMask);
+        if (field !== undefined) {
+          directive.setButton(field);
+        }
+        await this.sfport.mouse10(directive);
+        if (delayMs > 0) {
+          await sleep(delayMs);
+        }
+      }
+      await this.mouseReleaseAll(option);
+      return;
+    }
     const steps = stepCount(intervalMs, relX, relY);
     const parts = splitRelativeSteps(relX, relY, steps);
     const perStepDelay = steps > 1 ? Math.floor(Math.max(intervalMs, 0) / steps) : 0;

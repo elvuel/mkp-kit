@@ -11,7 +11,7 @@ import time
 from typing import Generator
 
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -99,6 +99,17 @@ class AlogSession:
 class TokenRequest(BaseModel):
     username: str
     password: str
+
+
+class ReplayBusyResponse(BaseModel):
+    """409 body of aplay. Annotated so pydantic renders datetimes with a Z,
+    matching every other endpoint and the MCP tools."""
+
+    ok: bool
+    error: str
+    retry_after_seconds: int
+    estimated_done_at: datetime
+    release_after: datetime
 
 
 class AlogRequest(BaseModel):
@@ -465,6 +476,9 @@ def create_app(settings: Settings | None = None, state: APIState | None = None) 
 
     @app.post("/api/v1/directives/alog")
     def start_alog(req: AlogRequest, _user: str = Depends(require_auth), state: APIState = Depends(get_state)):
+        req.log_name = req.log_name.strip()
+        if not req.log_name:
+            raise HTTPException(status_code=400, detail={"ok": False, "error": "log_name is required"})
         alog_id = uuid.uuid4().hex[:20]
         start_x = req.stposx if req.stposx is not None and req.stposx >= 0 else 0
         start_y = req.stposy if req.stposy is not None and req.stposy >= 0 else 0
@@ -555,24 +569,26 @@ def create_app(settings: Settings | None = None, state: APIState | None = None) 
         return response
 
     @app.post("/api/v1/directives/aplay/{record_id}")
-    def replay_record(record_id: str, _user: str = Depends(require_auth), db: Session = Depends(get_db), state: APIState = Depends(get_state)):
+    def replay_record(
+        record_id: str,
+        _user: str = Depends(require_auth),
+        db: Session = Depends(get_db),
+        state: APIState = Depends(get_state),
+        response: Response = None,
+    ) -> dict[str, object] | ReplayBusyResponse:
         if state.engine is None:
             _api_error(500, "database is not initialized")
         with state.replay_lock:
             if state.replay_running:
                 blocking, remaining = state.is_replay_blocking_locked(datetime.now(UTC), "")
                 if blocking:
-                    return JSONResponse(
-                        status_code=409,
-                        content=jsonable_encoder(
-                            {
-                                "ok": False,
-                                "error": "replay is already running",
-                                "retry_after_seconds": int(remaining.total_seconds()) + 1,
-                                "estimated_done_at": state.replay_done_at,
-                                "release_after": state.replay_release_at,
-                            }
-                        ),
+                    response.status_code = 409
+                    return ReplayBusyResponse(
+                        ok=False,
+                        error="replay is already running",
+                        retry_after_seconds=int(remaining.total_seconds()) + 1,
+                        estimated_done_at=state.replay_done_at,
+                        release_after=state.replay_release_at,
                     )
                 state.reset_replay_state_locked()
         record_id = record_id.strip()

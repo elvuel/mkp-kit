@@ -504,9 +504,11 @@ public static class ClientRunner
             }
         }
 
-        if (string.IsNullOrWhiteSpace(request.LogName))
+        request.LogName = request.LogName?.Trim() ?? string.Empty;
+        if (request.LogName.Length == 0)
         {
-            request.LogName = "mkp-" + runtime.Deps.UtcNow().ToString("yyyy-MM-dd HH:mm:ss");
+            await WriteJsonAsync(runtime.Deps.Out, JsonObject.Parse("{\"ok\":false,\"error\":\"log_name is required\"}")!.AsObject());
+            return 1;
         }
 
         var response = await SendJsonAsync(runtime, HttpMethod.Post, "/api/v1/directives/alog", request, true, cancellationToken);

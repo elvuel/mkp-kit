@@ -79,6 +79,7 @@
 | `aversion` | `aversion()` | `MKPVersion` |
 | `ainsp` | `ainspect()` | `LogInfo` |
 | `m10` | `mouse10()` / `Controller::mouse_move()` | 无结构化输出 |
+| `m10`（特征驱动） | `Controller::mouse_move_profile()` | 无结构化输出 |
 | `kpad` | `keypad()` / `key_tap()` | 无结构化输出 |
 
 ## 输出解析器索引
@@ -116,6 +117,7 @@ Rust 的 parser 注册位于 `src/parser.rs`。
 
 - `src/helper.rs`：兼容风格 helper 与工具函数
 - `src/controller.rs`：高层录制、回放、文件与鼠标动作代理
+- `src/motion_profile.rs`：`mkp-motion-profile/1` 解析、特征注册表与步序列合成
 - `src/server.rs`：HTTP server
 - `src/cli.rs`：CLI client
 - `src/bin/`：`mkp`、`mkp-server`、`converter`、`log2json`、`json2log`、`file_server`

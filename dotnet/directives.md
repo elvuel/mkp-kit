@@ -15,6 +15,7 @@ This document only adds **.NET-specific directive usage, API naming, parsing ent
 - Output Parsing Index
 - Return Type Index
 - Controller / HTTP API / CLI Map
+- Motion Profiles
 - Known Differences
 - Notes
 
@@ -92,6 +93,7 @@ This file only adds:
 | `acancel` | `sfport.ACancelAsync()` | `string` / JSON text |
 | `aplay` | `sfport.APlayAsync(option)` | no synchronous structured output |
 | `m10` | `sfport.Mouse10Async(option)` / `controller.MouseMoveSmoothAsync(...)` | no structured output |
+| `m10` (profiled) | `controller.MouseMoveSmoothAsync(relX, relY, 0, option, profile)` | no structured output |
 | `kpad` | `sfport.KeypadAsync(option)` / `DeviceHelpers.TypeTextAsync(...)` / `controller.TypeTextAsync(...)` | no structured output |
 
 ## Output Parsing Index
@@ -125,6 +127,8 @@ Additional notes:
 | `AHTTPBase` | `ahttpbase` output |
 | `SerialPortStatus` | current serial-port status snapshot |
 | `JoinOption` / `AGetOption` / `APlayOption` / `M10Option` / `KpadOption` | directive option assembly |
+| `MotionProfile` and its nested `MotionProfileFitts` / `MotionProfilePunch` / `MotionProfileSpeed` / `MotionProfileStat` / `MotionProfileStyle` | the `mkp-motion-profile/1` artifact from `trajectory-collector`; parsed by `MotionProfileParser.Parse` / `.Load` and held by `MotionProfileRegistry` |
+| `MotionProfileStep` | one synthesized m10 step (`RelX` / `RelY` / `DelayMs`) from `MotionProfileSynth.Steps` |
 
 ## Controller / HTTP API / CLI Map
 
@@ -161,6 +165,30 @@ Additional notes:
   blocks), where the other ports omit the key entirely; see `../docs/parity-exceptions.md`.
 - `LogOption.CliArgs` is the only place the argument tail is assembled, so the CLI, the helper, and the
   HTTP server cannot spell the same recording differently.
+
+## Motion Profiles
+
+`src/MkpKit/Models/MotionProfile.cs` parses the `mkp-motion-profile/1` artifact exported by `trajectory-collector` and replays it as `m10` steps through `Controller.MouseMoveSmoothAsync(int relX, int relY, int durationMs, M10Option? option = null, MotionProfile? profile = null, CancellationToken cancellationToken = default)`.
+
+Read entry points: `MotionProfileParser.Parse(json)` validates the format tag and the template, `MotionProfileParser.Load(path)` reads and parses from disk; both throw `MkpException`. Synthesis methods on `MotionProfileSynth`: `Template(profile, n)` resamples the speed template or samples the punch curve, `MoveTime(profile, id)` applies the Fitts fit clamped to 80-3000 ms, and `Steps(profile, from, to, width)` builds the step sequence.
+
+.NET has no separate plain-relative move entry point: `MouseMoveSmoothAsync` *is* the segmented relative move, so a `null` profile keeps that method's existing uniform-split behavior instead of delegating to another function. The degrades-to-the-plain-move contract still holds, expressed against this method.
+
+Registry:
+
+| Method | Behavior |
+|---|---|
+| `Add(id, p)` | store `p` under `id`, replacing any previous profile |
+| `Load(id, path)` | read and parse `path`, then `Add` |
+| `List()` | stored ids in insertion order |
+| `SetDefault(id)` | mark `id` as default; `null` clears it; an unknown id throws `MkpException` |
+| `Remove(id)` | drop `id`, clearing the default when it was the removed one |
+| `Resolve(id)` | the profile for `id`, or `null` when it is absent |
+| `DefaultProfile()` | the default profile, or `null` when none is set |
+
+A missing id resolves to `null`, never an exception, and `MouseMoveSmoothAsync` turns a `null` profile into its plain segmented move, so a possibly-absent profile can be passed straight through.
+
+`speed.punch` is optional: when present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` punch breakpoints, and when absent the speed template is used instead.
 
 ## Known Differences
 

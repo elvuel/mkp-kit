@@ -464,6 +464,36 @@ func (c *Controller) MouseMove(button string, relX, relY int, interval time.Dura
 	return nil
 }
 
+// MouseMoveProfile moves relative to (relX, relY) along the shaped path of a
+// motion profile: step displacements follow the profile's speed template and
+// each step's delay follows its Fitts-law move time.
+//
+// A nil profile falls back to a plain MouseMove, so callers can pass a
+// registry-resolved profile that may be absent without branching.
+//
+// MouseMoveProfile 按运动特征塑造的路径相对移动：每步位移跟随特征的速度模板，
+// 每步延时跟随其斐茨定律移动耗时。
+// profile 为 nil 时退化为普通 MouseMove，因此调用方可以直接传入注册表中
+// 可能不存在的特征而无需分支。
+func (c *Controller) MouseMoveProfile(button string, relX, relY int, profile *mkpgo.MotionProfile) error {
+	if profile == nil {
+		return c.MouseMove(button, relX, relY, 0)
+	}
+	mask := int(mkpgo.CheckMouseButton(button))
+	for _, s := range profile.Steps([2]float64{0, 0}, [2]float64{float64(relX), float64(relY)}, 28) {
+		if s.RelX == 0 && s.RelY == 0 {
+			continue
+		}
+		opt := mkpgo.NewM10Option().WithAsync(true).SetX(int(s.RelX)).SetY(int(s.RelY))
+		if mask != 0 {
+			opt.SetButton(mask)
+		}
+		c.sfport.Mouse10(opt)
+		time.Sleep(s.Duration)
+	}
+	return nil
+}
+
 // MouseMoveOffsets moves through multiple relative M10 offsets with automatically calculated duration.
 //
 // ctx is checked before each offset step and while waiting for streamed offsets; nil uses context.Background().

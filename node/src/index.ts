@@ -1,5 +1,6 @@
 export * from "./keycodes.js";
 export * from "./models.js";
+export * from "./motion_profile.js";
 export * from "./parser.js";
 export * from "./sdk.js";
 export * from "./helper.js";

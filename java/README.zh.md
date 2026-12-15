@@ -192,4 +192,6 @@ file server 只回答 `GET /healthz`（`{status, service, version, file_root}`�
 - `ainsp` 当前按 Go 语义输出 `seconds` / `milsec` / `width` / `heigh` / `stpos`，不再以 `name` / `path` / `size` 作为主返回结构。
 - `examples/directives/*` 默认连接真实设备；当前没有 Node 那样的 `--fixture` 离线桩响应模式。
 - `join` / `wifi_auto` / `aget` / `aput` / `ajson2log` 仍以文本返回为主，尚未补成更细的专门结构化响应模型。
+- `Controller.mouseMove` 按 interval 把相对移动拆成多步 m10，语义与 `python` 一致；Java 没有 Go `MouseMovementSimulator` 那样的缓动模拟，因此这里是普通拆分而非缓动轨迹。
+- 运动特征（`trajectory-collector` 产出的 `mkp-motion-profile/1`）位于 `MotionProfiles`：`parse` / `load` 负责校验，`steps` 合成 m10 序列，`MotionProfiles.Registry` 负责持有。`Controller.mouseMoveProfile` 接收可为 null 的特征，为 null 时退化为 `mouseMove`。
 - 共享 directive 含义变更时，请优先更新仓库根目录文档，再回到 `java/` 补 Java 特有差异。

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import math
 import json
 import os
 import queue
@@ -20,6 +21,7 @@ from .models import (
     AHTTPBaseOption,
     AJSON2LogOption,
     APutOption,
+    check_mouse_button,
     ActionDump,
     FileNode,
     FileSystem,
@@ -31,6 +33,12 @@ from .models import (
     LogOption,
     M10Option,
     MKPVersion,
+    MotionProfile,
+    MotionProfileFitts,
+    MotionProfilePunch,
+    MotionProfileSpeed,
+    MotionProfileStat,
+    MotionProfileStyle,
     SN,
     SerialPortStatus,
     WifiAutoOption,
@@ -809,3 +817,325 @@ class Controller:
 
     def move_cursor(self, x: int, y: int) -> None:
         _move_cursor(x, y)
+
+    def mouse_move(
+        self,
+        button: str | int | None = None,
+        rel_x: int = 0,
+        rel_y: int = 0,
+        interval: float = 0.0,
+        opt: M10Option | None = None,
+    ) -> None:
+        """Move relative to (rel_x, rel_y), split into steps paced by interval."""
+        mouse_move(self.sfport, button, rel_x, rel_y, interval, opt)
+
+    def mouse_move_profile(
+        self,
+        rel_x: int,
+        rel_y: int,
+        profile: MotionProfile | None = None,
+        button: str | int | None = None,
+    ) -> None:
+        """Move relative to (rel_x, rel_y) along a profile's shaped path.
+
+        A nil profile falls back to a plain mouse_move.
+        """
+        mouse_move_profile(self.sfport, rel_x, rel_y, profile, button)
+
+
+MOTION_PROFILE_FORMAT = "mkp-motion-profile/1"
+
+
+def _punch_shape(t: float, pu) -> float:
+    rise_t, ramp_t = pu.rise_t, pu.ramp_t
+    if rise_t <= 0.02 or rise_t >= 0.98:
+        rise_t = 0.18
+    if ramp_t <= rise_t or ramp_t > 1:
+        ramp_t = 0.68
+    cruise, end = pu.cruise, pu.end
+    if cruise < 0 or cruise > 1:
+        cruise = 0.75
+    if end < 0 or end > 1:
+        end = 1.0
+    if t < rise_t:
+        return (t / rise_t) * cruise
+    if t < ramp_t:
+        return cruise
+    return cruise + (end - cruise) * ((t - ramp_t) / (1 - ramp_t))
+
+
+def parse_motion_profile(data: str | bytes) -> "MotionProfile":
+    """Decode and validate a mkp-motion-profile/1 document."""
+    import json as _json
+
+    obj = _json.loads(data)
+    if not isinstance(obj, dict) or obj.get("format") != MOTION_PROFILE_FORMAT:
+        raise ValueError("motion profile: bad format tag")
+    speed = obj.get("speed") or {}
+    tpl = speed.get("template") or []
+    if len(tpl) < 4 or any(
+        (not isinstance(v, (int, float))) or isinstance(v, bool) or v != v or v < 0 for v in tpl
+    ):
+        raise ValueError("motion profile: template needs at least 4 non-negative values")
+    if not any(v > 0 for v in tpl):
+        raise ValueError("motion profile: template has no positive value")
+    fitts = obj.get("fitts") or {}
+    punch_raw = speed.get("punch")
+    punch = None
+    if isinstance(punch_raw, dict):
+        punch = MotionProfilePunch(
+            rise_t=float(punch_raw.get("riseT", 0.18)),
+            cruise=float(punch_raw.get("cruise", 0.75)),
+            ramp_t=float(punch_raw.get("rampT", 0.68)),
+            end=float(punch_raw.get("end", 1.0)),
+        )
+    style = obj.get("style") or {}
+
+    def stat(key):
+        block = style.get(key)
+        if not isinstance(block, dict):
+            return None
+        return MotionProfileStat(
+            mean=float(block.get("mean", 0.0)),
+            std=float(block.get("std", 0.0)),
+            count=int(block.get("count", 0)),
+        )
+
+    return MotionProfile(
+        format=obj["format"],
+        unit=obj.get("unit", ""),
+        fitts=MotionProfileFitts(
+            a_ms=float(fitts.get("a_ms", 0.0)),
+            b_ms_per_bit=float(fitts.get("b_ms_per_bit", 0.0)),
+        ),
+        speed=MotionProfileSpeed(
+            template=[float(v) for v in tpl],
+            template_points=int(speed.get("templatePoints", 0)),
+            mean_terminal_ratio=speed.get("meanTerminalRatio"),
+            punch=punch,
+        ),
+        style=MotionProfileStyle(
+            detour_ratio=stat("detourRatio"),
+            reversals=stat("reversals"),
+            jitter_px=stat("jitterPx"),
+        ),
+    )
+
+
+def load_motion_profile(path: str) -> "MotionProfile":
+    """Read and parse a profile from disk."""
+    with open(path, "r", encoding="utf-8") as fh:
+        return parse_motion_profile(fh.read())
+
+
+class MotionProfileRegistry:
+    """Holds loaded profiles and which one is default. A missing id resolves to
+    None rather than raising, so callers can fall back to a plain move."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._profiles: dict[str, MotionProfile] = {}
+        self._order: list[str] = []
+        self._default: str | None = None
+
+    def add(self, profile_id: str, profile: "MotionProfile") -> None:
+        with self._lock:
+            if profile_id not in self._profiles:
+                self._order.append(profile_id)
+            self._profiles[profile_id] = profile
+
+    def load(self, profile_id: str, path: str) -> None:
+        self.add(profile_id, load_motion_profile(path))
+
+    def list(self) -> list[str]:
+        with self._lock:
+            return list(self._order)
+
+    def set_default(self, profile_id: str | None) -> None:
+        with self._lock:
+            if profile_id is None:
+                self._default = None
+                return
+            if profile_id not in self._profiles:
+                raise KeyError(f"motion profile registry: no profile {profile_id!r}")
+            self._default = profile_id
+
+    def remove(self, profile_id: str) -> bool:
+        with self._lock:
+            if profile_id not in self._profiles:
+                return False
+            del self._profiles[profile_id]
+            self._order.remove(profile_id)
+            if self._default == profile_id:
+                self._default = None
+            return True
+
+    def resolve(self, profile_id: str | None) -> "MotionProfile | None":
+        with self._lock:
+            if profile_id is None:
+                return None
+            return self._profiles.get(profile_id)
+
+    def default_profile(self) -> "MotionProfile | None":
+        with self._lock:
+            if self._default is None:
+                return None
+            return self._profiles.get(self._default)
+
+
+def motion_profile_template(profile: "MotionProfile", n: int) -> list[float]:
+    """Resample the profile's template to n points, or sample the punch curve."""
+    if n < 2:
+        n = 2
+    src = profile.speed.template
+    if profile.speed.punch is not None:
+        return [max(0.02, _punch_shape(k / (n - 1), profile.speed.punch)) for k in range(n)]
+    out = []
+    for k in range(n):
+        pos = (k / (n - 1)) * (len(src) - 1)
+        i0 = int(pos // 1)
+        i1 = min(i0 + 1, len(src) - 1)
+        frac = pos - i0
+        out.append(max(0.02, src[i0] + (src[i1] - src[i0]) * frac))
+    return out
+
+
+def motion_profile_move_time(profile: "MotionProfile", index_of_difficulty: float) -> float:
+    """Fitts-law duration for an ID, clamped to the 80-3000 ms window."""
+    mt = profile.fitts.a_ms + profile.fitts.b_ms_per_bit * index_of_difficulty
+    return max(80.0, min(3000.0, mt))
+
+
+def motion_profile_steps(
+    profile: "MotionProfile", from_xy: tuple[float, float], to_xy: tuple[float, float], width: float = 28.0
+) -> list[tuple[int, int, float]]:
+    """Build the m10 step sequence for one move: (dx, dy, delay_ms).
+
+    Displacements follow the speed template, delays split the move time evenly,
+    and integer steps always sum exactly to the rounded pixel delta.
+    """
+    n = 24
+    dx0, dy0 = to_xy[0] - from_xy[0], to_xy[1] - from_xy[1]
+    dist = (dx0 * dx0 + dy0 * dy0) ** 0.5
+    if width <= 0:
+        width = 28.0
+    index_of_difficulty = math.log2(dist / width + 1)
+    mt_ms = motion_profile_move_time(profile, index_of_difficulty)
+    if dist < 2:
+        return [(round(dx0), round(dy0), 16.0)]
+
+    tpl = motion_profile_template(profile, n)
+    cum = [0.0]
+    dtau = 1 / (n - 1)
+    area = 0.0
+    for k in range(1, n):
+        area += ((tpl[k - 1] + tpl[k]) / 2) * dtau
+        cum.append(area)
+    total = cum[-1] or 1.0
+
+    ratio = profile.style.detour_ratio.mean if profile.style.detour_ratio else 1.0
+    ratio = max(1.0, min(2.2, ratio))
+    bulge = 0.0
+    if ratio > 1.02 and dist >= 8:
+        lo, hi = 0.0, 2 * dist
+        for _ in range(18):
+            mid = (lo + hi) / 2
+            length = 0.0
+            px, py = 0.0, 0.0
+            for s in range(49):
+                t = s / 48
+                x, y = dist * t, mid * math.sin(math.pi * t)
+                if s > 0:
+                    length += ((x - px) ** 2 + (y - py) ** 2) ** 0.5
+                px, py = x, y
+            if length < ratio * dist:
+                lo = mid
+            else:
+                hi = mid
+        bulge = (lo + hi) / 2
+
+    revs = round(profile.style.reversals.mean) if profile.style.reversals else 0
+    weave = min(revs * 1.2, 5.0) if revs > 0 and dist >= 24 else 0.0
+    jitter = profile.style.jitter_px.mean if profile.style.jitter_px else 0.0
+    jitter = max(0.0, min(6.0, jitter))
+
+    nx, ny = -dy0 / dist, dx0 / dist
+    step_ms = mt_ms / (n - 1)
+    x0, y0 = round(from_xy[0]), round(from_xy[1])
+    total_dx, total_dy = round(to_xy[0]) - x0, round(to_xy[1]) - y0
+    out = []
+    px, py = x0, y0
+    for k in range(1, n):
+        t = cum[k] / total
+        off = bulge * math.sin(math.pi * t) + weave * math.sin(revs * math.pi * t)
+        if jitter > 0:
+            noise = (math.sin(k * 12.9898) * 43758.5453)
+            off += jitter * ((noise - math.floor(noise)) * 2 - 1) * math.sin(math.pi * t)
+        x = round(from_xy[0] + total_dx * t + nx * off)
+        y = round(from_xy[1] + total_dy * t + ny * off)
+        out.append((x - px, y - py, step_ms))
+        px, py = x, y
+    return out
+
+
+def mouse_move(
+    sfport: SFSerialPort,
+    button: str | int | None = None,
+    rel_x: int = 0,
+    rel_y: int = 0,
+    interval: float = 0.0,
+    opt: M10Option | None = None,
+) -> None:
+    """Move relative to (rel_x, rel_y), split into steps paced by interval.
+
+    button accepts a name like go's CheckMouseButton ("left") or a raw mask.
+    """
+    if rel_x == 0 and rel_y == 0:
+        return
+    steps = max(1, int(abs(rel_x) + abs(rel_y)) // 8 or 1)
+    per = interval / steps if steps else 0.0
+    base = opt or M10Option()
+    if button is not None:
+        base = base.with_async(True).set_button(
+            check_mouse_button(button) if isinstance(button, str) else button
+        )
+    else:
+        base = base.with_async(True)
+    sx, sy = _split_axis(rel_x, steps), _split_axis(rel_y, steps)
+    for i in range(steps):
+        base.set_x(sx[i]).set_y(sy[i])
+        sfport.mouse10(base)
+        if per > 0:
+            time.sleep(per)
+
+
+def mouse_move_profile(
+    sfport: SFSerialPort,
+    rel_x: int,
+    rel_y: int,
+    profile: MotionProfile | None = None,
+    button: str | int | None = None,
+) -> None:
+    """Move relative to (rel_x, rel_y) along a profile's shaped path.
+
+    A nil profile falls back to a plain mouse_move, so a registry-resolved
+    profile that may be absent can be passed without branching.
+    """
+    if profile is None:
+        mouse_move(sfport, button, rel_x, rel_y, 0.0)
+        return
+    for dx, dy, delay_ms in motion_profile_steps(profile, (0.0, 0.0), (float(rel_x), float(rel_y))):
+        if dx == 0 and dy == 0:
+            continue
+        opt = M10Option().with_async(True).set_x(dx).set_y(dy)
+        if button is not None:
+            opt = opt.set_button(check_mouse_button(button) if isinstance(button, str) else button)
+        sfport.mouse10(opt)
+        if delay_ms > 0:
+            time.sleep(delay_ms / 1000.0)
+
+
+def _split_axis(total: int, steps: int) -> list[int]:
+    base = total // steps
+    rem = total - base * steps
+    return [base + (1 if i < abs(rem) else 0) * (1 if rem >= 0 else -1) for i in range(steps)]

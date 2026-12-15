@@ -473,3 +473,68 @@ class SerialPortStatus:
     last_read_at: str | None = None
     last_read_error: str | None = None
     last_read_error_at: str | None = None
+
+
+@dataclass(slots=True)
+class MotionProfileFitts:
+    """Fitts-law fit that sets each move's duration: MT = a_ms + b * ID."""
+
+    a_ms: float = 0.0
+    b_ms_per_bit: float = 0.0
+
+
+@dataclass(slots=True)
+class MotionProfilePunch:
+    """Custom punch-curve breakpoints. Absent means the built-in ones apply."""
+
+    rise_t: float = 0.18
+    cruise: float = 0.75
+    ramp_t: float = 0.68
+    end: float = 1.0
+
+
+@dataclass(slots=True)
+class MotionProfileSpeed:
+    """Normalized speed template every move follows."""
+
+    template: list[float] = field(default_factory=list)
+    template_points: int = 0
+    mean_terminal_ratio: float | None = None
+    punch: "MotionProfilePunch | None" = None
+
+
+@dataclass(slots=True)
+class MotionProfileStat:
+    """One {mean, std, count} shaping statistic."""
+
+    mean: float = 0.0
+    std: float = 0.0
+    count: int = 0
+
+
+@dataclass(slots=True)
+class MotionProfileStyle:
+    """Per-move shaping statistics."""
+
+    detour_ratio: "MotionProfileStat | None" = None
+    reversals: "MotionProfileStat | None" = None
+    jitter_px: "MotionProfileStat | None" = None
+
+
+@dataclass(slots=True)
+class MotionProfile:
+    """One parsed mkp-motion-profile/1 document."""
+
+    format: str = ""
+    unit: str = ""
+    fitts: MotionProfileFitts = field(default_factory=MotionProfileFitts)
+    speed: MotionProfileSpeed = field(default_factory=MotionProfileSpeed)
+    style: MotionProfileStyle = field(default_factory=MotionProfileStyle)
+
+
+MOUSE_BUTTON_MASKS = {"left": 1, "right": 2, "both": 3, "middle": 4, "backword": 8, "forword": 16}
+
+
+def check_mouse_button(btn: str) -> int:
+    """Resolve a mouse button name to its M10 mask, matching go's CheckMouseButton."""
+    return MOUSE_BUTTON_MASKS.get(str(btn).lower(), 0)

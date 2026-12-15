@@ -69,6 +69,7 @@
 | `ajson2log` | `sfport.ajson2log(opt)` / `controller.ajson2log(opt)` | `std::string` |
 | `adumj` | `sfport.adumj(path)` / `controller.adumj(path)` | `ActionDump` |
 | `m10` | `sfport.mouse10(opt)` / `controller.mouse_move(...)` | 无结构化输出 |
+| `m10`（带特征） | `controller.mouse_move_smooth(x, y, 0, opt, profile)` | 无结构化输出 |
 | `kpad` | `sfport.kpad(opt)` / `type_text(...)` / `controller.type_text(...)` | 无结构化输出 |
 
 ## 调试输出与超时定位
@@ -99,6 +100,8 @@
 | `AHTTPBase` | `ahttpbase` 输出 |
 | `SerialPortStatus` | 当前串口状态快照 |
 | `LogOption` / `JoinOption` / `AGetOption` 等 | directive option 组装 |
+| `MotionProfile` 及其嵌套的 `MotionProfileFitts` / `MotionProfilePunch` / `MotionProfileSpeed` / `MotionProfileStat` / `MotionProfileStyle` | `trajectory-collector` 产出的 `mkp-motion-profile/1` 产物；由 `parse_motion_profile` / `load_motion_profile` 解析，由 `MotionProfileRegistry` 持有 |
+| `MotionProfileStep` | `motion_profile_steps` 合成的单个 m10 步（`rel_x` / `rel_y` / `delay_ms`） |
 
 ## Controller / HTTP API / CLI 对照
 
@@ -111,6 +114,36 @@
 - CLI：`src/cli.cpp`
 - file server：`src/file_server.cpp`
 - converter：`src/converter.cpp` 与 `src/bin/*.cpp`
+
+## 运动特征
+
+`src/models.cpp` 解析 `trajectory-collector` 导出的 `mkp-motion-profile/1` 产物，并通过
+`Controller::mouse_move_smooth(rel_x, rel_y, duration_ms, option, profile)` 把它重放为 `m10` 步骤。
+
+读取函数：`parse_motion_profile(data)` 校验格式标签与速度模板，`load_motion_profile(path)` 从磁盘读取并解析，
+两者都会抛出 `MkpError`。合成自由函数：`motion_profile_template(profile, n)` 重采样速度模板或采样 punch 曲线，
+`motion_profile_move_time(profile, id)` 应用斐茨拟合并夹到 80-3000 ms，`motion_profile_steps(profile, from, to, width)` 构建步序列。
+
+C++ 没有独立的“普通相对移动”入口：`mouse_move_smooth` 本身就是分段相对移动，因此 `nullptr` 特征会保持该方法
+原有的均分行为，而不是转调另一个函数。“退化为普通移动”这一契约依然成立，只是以本方法为参照表述。
+
+注册表：
+
+| 方法 | 行为 |
+|---|---|
+| `add(id, p)` | 在 `id` 下存入 `p`，覆盖同名的旧特征 |
+| `load(id, path)` | 读取并解析 `path`，然后调用 `add` |
+| `list()` | 按插入顺序返回已存 id |
+| `set_default(id)` | 将 `id` 设为默认；`""` 清除默认；未知 id 抛出 `MkpError` |
+| `remove(id)` | 移除 `id`，若它正是默认项则同时清除默认 |
+| `resolve(id)` | 返回 `id` 对应的特征，不存在时返回 `nullptr` |
+| `default_profile()` | 返回默认特征，未设置时返回 `nullptr` |
+
+不存在的 id 解析为 `nullptr`，绝不抛异常，而 `mouse_move_smooth` 会把 `nullptr` 特征当作普通的分段移动处理，
+因此可能缺失的特征可以直接透传。
+
+`speed.punch` 是可选的：存在时会替换内置的 `0.18` / `0.75` / `0.68` / `1.0` punch 断点，
+不存在时改用速度模板。
 
 ## 当前差异
 

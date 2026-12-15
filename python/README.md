@@ -151,6 +151,33 @@ mkp-mcp
 
 P0 + P1 + P2 + P3 expose seventeen tools over `stdio`: the six read-only P0 tools `mkp_status`, `mkp_version`, `mkp_sn`, `mkp_list_ports`, `mkp_fs_list`, `mkp_macro_list`; the four P1 recording tools `mkp_record_start` (`alog`), `mkp_record_stop` (`astop`), `mkp_cancel` (`acancel`), `mkp_replay_status`; and the six P2 tools `mkp_replay_start` (`aplay`), `mkp_replay_wait`, `mkp_fs_delete` (`delete_file`), `mkp_fs_clean` (`clean_dir`), `mkp_mouse` (`m10`), `mkp_key` (`kpad`), plus the P3 tool `mkp_record_delete` (`record_delete`). P2 adds replay plus a server-side `mkp_replay_wait` (there is no replay-progress directive on the wire), destructive device-file cleanup that rejects a blank path instead of defaulting to the working-directory root, and mouse / keyboard injection; the destructive tools carry the `destructive` annotation so a client can gate them. P3 adds the record-store delete: `mkp_record_delete` removes the `MacroRecord` row that `mkp_fs_delete` deliberately leaves behind, device file first and row second. Two resources, `mkp://tools` and `mkp://directives`, complete the surface. Every tool answers with the same `{"ok": bool, ...}` envelope the HTTP server uses, and `mkp-mcp --print-spec` prints the machine-readable contract. Guide: [`./mcp-server.md`](./mcp-server.md).
 
+### Motion Profiles
+
+`src/mkp_python/sdk.py` parses the `mkp-motion-profile/1` artifact produced by `trajectory-collector` and replays it as `m10` steps through `mouse_move_profile()` and `Controller.mouse_move_profile()`: each step's displacement follows the profile's speed template and each step's delay follows its Fitts-law move time.
+
+The document fields the parser reads:
+
+- `format`: must be exactly `mkp-motion-profile/1`; `parse_motion_profile` rejects any other tag.
+- `fitts.a_ms` / `fitts.b_ms_per_bit`: the move-time fit `MT = a_ms + b_ms_per_bit * ID`, clamped to the 80-3000 ms window by `motion_profile_move_time`.
+- `speed.template` / `speed.templatePoints`: the normalized speed curve every move is resampled onto; at least four non-negative values with one positive are required. The dataclass field is `speed.template_points`.
+- `speed.punch` (optional): custom punch breakpoints `{riseT, cruise, rampT, end}`. When present it replaces the built-in `0.18` / `0.75` / `0.68` / `1.0` breakpoints and `motion_profile_template` samples the punch curve instead of the template.
+- `style.detourRatio` / `style.reversals` / `style.jitterPx`: per-move shaping statistics (`mean` / `std` / `count`) that bow, weave, and tremor the path. They land on `style.detour_ratio` / `style.reversals` / `style.jitter_px`.
+
+```python
+from mkp_python import MotionProfileRegistry, load_motion_profile
+
+profile = load_motion_profile("profile.json")
+controller.mouse_move_profile(320, -180, profile, button=1)
+
+# A registry id that is absent resolves to None, which degrades to a plain
+# mouse_move, so a possibly-missing profile needs no branching.
+registry = MotionProfileRegistry()
+registry.load("work", "profile.json")
+controller.mouse_move_profile(320, -180, registry.resolve("work"), button=1)
+```
+
+`button` accepts a button **name** (`"left"`, `"right"`, `"both"`, ...) resolved through `check_mouse_button`, or a raw mask `int`, matching Go. A profile move sends only the step offsets and never releases the button, so a held-button drag needs its own release.
+
 ## Repository Layout
 
 All paths below are relative to `mkp-kit/python/`.

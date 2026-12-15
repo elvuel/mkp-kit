@@ -69,4 +69,54 @@ public final class Models {
 
     public record AHttpBaseOption(String ahttpbase) {
     }
+
+    // Motion profile shapes: the mkp-motion-profile/1 artifact produced by trajectory-collector.
+    // See MotionProfiles for parsing, synthesis, and the registry that holds them.
+    public record MotionProfileFitts(
+            @JsonProperty("a_ms") double aMs,
+            @JsonProperty("b_ms_per_bit") double bMsPerBit) {
+    }
+
+    // Custom punch-curve breakpoints. An absent block means the built-ins apply.
+    public record MotionProfilePunch(
+            @JsonProperty("riseT") double riseT,
+            @JsonProperty("cruise") double cruise,
+            @JsonProperty("rampT") double rampT,
+            @JsonProperty("end") double end) {
+    }
+
+    // The normalized speed template every move follows.
+    public record MotionProfileSpeed(
+            List<Double> template,
+            @JsonProperty("templatePoints") int templatePoints,
+            @JsonProperty("meanTerminalRatio") Double meanTerminalRatio,
+            MotionProfilePunch punch) {
+    }
+
+    // One {mean, std, count} shaping statistic.
+    public record MotionProfileStat(
+            double mean,
+            Double std,
+            Integer count) {
+    }
+
+    // The per-move shaping statistics.
+    public record MotionProfileStyle(
+            @JsonProperty("detourRatio") MotionProfileStat detourRatio,
+            @JsonProperty("reversals") MotionProfileStat reversals,
+            @JsonProperty("jitterPx") MotionProfileStat jitterPx) {
+    }
+
+    // One parsed mkp-motion-profile/1 document.
+    public record MotionProfile(
+            String format,
+            String unit,
+            MotionProfileFitts fitts,
+            MotionProfileSpeed speed,
+            MotionProfileStyle style) {
+    }
+
+    // One synthesized m10 step: a relative displacement and the delay that follows it.
+    public record MotionStep(int dx, int dy, double delayMs) {
+    }
 }

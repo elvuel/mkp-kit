@@ -137,6 +137,21 @@ cargo run --bin mkp -- auth token
 cargo run --bin mkp -- auth revoke --forget
 ```
 
+### 运动特征
+
+`src/motion_profile.rs` 解析 `trajectory-collector` 产出的 `mkp-motion-profile/1`
+工件，并按 `m10` 步序列回放：每步位移跟随特征的速度模板，每步延时跟随其斐茨定律
+移动耗时。
+
+```rust
+let profile = mkp_rust::load_motion_profile("profile.json")?;
+ctrl.mouse_move_profile("", 320, -180, Some(&profile))?;
+
+// 注册表中不存在的 id 解析为 None，会退化为普通 mouse_move，
+// 因此可能缺失的特征无需分支即可直接传入。
+ctrl.mouse_move_profile("", 320, -180, mkp_rust::motion_profile_resolve("work"))?;
+```
+
 ## 仓库结构
 
 以下路径均相对于 `mkp-kit/rust/`。
