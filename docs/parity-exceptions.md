@@ -143,20 +143,6 @@ Related fix in the same task: java clamped `stposx` / `stposy` at the `alog` wri
 - Validation notes: node and dotnet are covered by tests that assert the fallback pair reaches the stored row (`node/tests/server.test.ts`, `dotnet/tests/MkpKit.Server.Tests/ServerTests.cs::AlogWithoutScreenSizeStoresTheFallbackPairAndHostOs`). Java compiles and its `hostOs` test passes, but java has no HTTP test, so its fallback branch is unexercised. go, python, rust, and cpp were read from source only. No two ports recorded the same request on the same machine for comparison.
 - Follow-up: decide whether the true display size is a product requirement. If it is, give each port one display-metrics primitive; if it is not, move go and python onto the documented constant so all seven agree, then remove this entry.
 
-## Four ports reject a whitespace-only `log_name`, three accept it, and they disagree on the body
-
-- Status: temporary
-- Affected languages: go, python, rust (accept) and node, java, cpp, dotnet (reject)
-- Shared surface: http, directive
-- Scope: the `log_name` field of `POST /api/v1/directives/alog`, and the body of the `400` the rejecting ports answer
-- Baseline: Go requires the field (`binding:"required"`, `go/cmd/server/controllers/api.go:78`) but never trims it, so `"   "` passes validation and reaches the device as `--log_name    `. Python (`log_name: str = Field(alias="log_name")`, `python/src/mkp_python/server.py:105`) and Rust (`log_name: String` with no emptiness check, `rust/src/server.rs:63`, `:863`) behave the same.
-- Current difference: Node (`node/src/server.ts:1053-1055`), Java (`java/server/src/main/java/io/github/elvuel/mkpkit/java/server/ServerApp.java:243-245`), and C++ (`cpp/src/server.cpp:558-563`) trim first and answer `400 {"ok": false, "error": "log_name is required"}` when nothing is left. .NET also trims and rejects (`dotnet/src/MkpKit.Server/ServerApp.cs:391-392`) but answers `400 {"ok": false, "error": "missing log_name"}`, so even among the rejecting ports the body is not portable. A missing field is a third case again: go answers `400`, python and rust answer their framework's validation error.
-- Reason: the three rejecting ports treat the name as an identifier rather than free text. C++ joined that side deliberately while rebuilding its `alog` handler, because a whitespace-only name creates a device-side file that no listing flow names conveniently. .NET reached the same decision earlier and independently, hence its own message.
-- User-visible impact: the same request body succeeds on go, python, and rust and returns `400` on node, java, cpp, and dotnet. Only whitespace-only names differ; every name that survives trimming behaves identically on all seven ports. A client that surfaces the server's `error` string verbatim sees two different messages for one mistake.
-- Required doc updates: state the trim rule and the exact `400` body under `### alog` in `directives.md` / `directives.zh.md`, then keep the affected language docs aligned.
-- Validation notes: C++ was exercised live (`log_name: "   "` returned `400 log_name is required`). dotnet rejects through `ApiError(400, "missing log_name")`, covered by the existing `ServerTests` suite. go, python, rust, node, and java were read from source, not exercised.
-- Follow-up: Decide once. Recommended: trim and reject empty with `{"ok": false, "error": "log_name is required"}`, since the value is a file label. Then fix go, python, and rust in one change, and change dotnet's string to the shared one. Remove this entry afterwards.
-
 ## The `alog` directive names the recording file two different ways
 
 - Status: temporary
@@ -231,3 +217,31 @@ Related fix in the same task: java clamped `stposx` / `stposy` at the `alog` wri
   - No HTTP doc change: the endpoint keeps its current body until the annotation lands.
 - Validation notes: verified against the FastAPI app with the in-process request/response transport and fakes — the `aplay` endpoint renders `+00:00` in both its `200` and its `409` body while `mkp_replay_start` renders `Z` for the same fixture values. No device involved.
 - Follow-up: give the `aplay` endpoint a response annotation so pydantic renders `Z` there too, drop the caveat from `docs/mcp-server-spec.md` and both Python guides, and remove this entry. Auditing the other unannotated endpoints is a separate task.
+
+## The Rust profile registry is process-wide; every other port is per-instance
+
+- Status: temporary
+- Affected languages: rust
+- Shared surface: helper, controller
+- Scope: how a caller holds motion profiles — `MotionProfileRegistry` in go / python / node, a nested `Registry` in java, versus free functions over a `static Lazy<Mutex<...>>` in rust.
+- Baseline: go, python, node and java all let a caller construct an independent registry and keep it.
+- Current difference: rust exposes `motion_profile_add / _load / _list / _set_default / _remove / _resolve / _default` over one process-wide registry, plus `reset_motion_profile_registry` for tests. A rust caller cannot hold two independent registries.
+- Reason: the rust tree already keeps its equivalent global state that way — `PRESSED_KEYS` is a `Lazy<Mutex<...>>` — and the port followed the local convention rather than introducing a second state-ownership model for one feature.
+- User-visible impact: a rust program that wants two disjoint profile sets has to namespace its ids instead. Everything else — the JSON, the method names, the synthesis, the nil-degrades-to-plain-move rule — matches.
+- Required doc updates: rust/README.md, rust/README.zh.md, rust/directives.md, rust/directives.zh.md — the Motion Profiles subsection states the registry is process-wide. Done.
+- Validation notes: `cargo test` in `rust/` — 32 passed, 0 failed, including missing-id-resolves-to-`None` and remove-clears-default. No device involved.
+- Follow-up: if a second rust caller ever needs isolation, add a per-instance constructor alongside the free functions and remove this entry.
+
+## The node profile move releases the button; go, python and rust do not
+
+- Status: temporary
+- Affected languages: node
+- Shared surface: controller, helper
+- Scope: whether `mouseMoveRelative` with a profile leaves the button held at the end of the move.
+- Baseline: go's `MouseMoveProfile`, python's `mouse_move_profile` and rust's `mouse_move_profile` all send only the step offsets and never release.
+- Current difference: node's `mouseMoveRelative` already ended with `await this.mouseReleaseAll(option)` before this feature, and the profile branch preserves that, so a node profile move releases the button at the end.
+- Reason: dropping the release would regress the button-held drag case that method already guarantees for every caller. The divergence is inherited from the pre-existing entry point, not introduced by the profile work.
+- User-visible impact: a node caller dragging with a button held gets a release it does not get in go, python or rust. A caller that wants the hold must pass its own release.
+- Required doc updates: node/README.md, node/README.zh.md, node/directives.md, node/directives.zh.md — the profile subsection notes the trailing release. Done.
+- Validation notes: `npm test` in `node/` — 67 passed, 0 failed. No device involved.
+- Follow-up: decide whether the trailing release belongs to `mouseMoveRelative` at all. If it stays, give go, python and rust an explicit hold-and-release variant so the four agree; if it goes, drop it here and record the drag regression.
