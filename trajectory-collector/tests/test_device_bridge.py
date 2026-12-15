@@ -46,6 +46,7 @@ class FakeDevice:
         self._maybe_fail()
         if not isinstance(steps, list) or not steps:
             raise ValueError("steps must be a non-empty array")
+        self.raw_steps = list(steps)
         self.calls.append(
             ("seq", tuple((int(s["x"]), int(s["y"]), int(s.get("delayMs") or 0)) for s in steps))
         )
@@ -289,6 +290,26 @@ class HttpApiTest(unittest.TestCase):
         with urllib.request.urlopen(req) as res:
             self.assertEqual(res.status, 204)
             self.assertEqual(res.headers.get("Access-Control-Allow-Methods"), "GET, POST, OPTIONS")
+
+
+    def test_sequence_coerces_float_steps_to_int(self):
+        # The page sends float step coordinates; the device only accepts integer
+        # m10 arguments, so the bridge must coerce before writing.
+        status, data, _ = _request(
+            self.server,
+            "POST",
+            "/m10-seq",
+            {"steps": [{"x": 100.0, "y": -50.0, "delayMs": 40}, {"x": 25.5, "y": 0.0, "delayMs": 0}]},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        raw = self.device.raw_steps
+        self.assertEqual(len(raw), 2)
+        for st in raw:
+            self.assertIsInstance(st["x"], int)
+            self.assertIsInstance(st["y"], int)
+        self.assertEqual((raw[0]["x"], raw[0]["y"]), (100, -50))
+
 
 
 class BridgeDeviceTest(unittest.TestCase):

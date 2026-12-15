@@ -98,7 +98,7 @@ class BridgeDevice:
             raise ValueError("move requires a non-zero dx or dy")
         sdk = self._sdk or load_sdk()
         self._sdk = sdk
-        opt = sdk.M10Option().with_async(True).set_x(x).set_y(y)
+        opt = sdk.M10Option().with_async(True).set_x(int(x)).set_y(int(y))
         self.ensure().mouse10(opt)
 
     def button(self, mask):
@@ -138,7 +138,7 @@ class BridgeDevice:
                         cancelled = True
                         break
                     if st["x"] or st["y"]:
-                        opt = sdk.M10Option().with_async(True).set_x(st["x"]).set_y(st["y"])
+                        opt = sdk.M10Option().with_async(True).set_x(int(st["x"])).set_y(int(st["y"]))
                         sf.mouse10(opt)
                         sent += 1
                     if i < len(cleaned) - 1 and waits[i] > 0:
