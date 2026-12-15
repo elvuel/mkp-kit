@@ -27,6 +27,12 @@ python -m http.server 8765 --directory trajectory-collector
 # 然后打开 http://127.0.0.1:8765/
 ```
 
+也可以用一条命令同时起页面服务与设备桥：
+
+```powershell
+python trajectory-collector/run.py
+```
+
 ## 玩法
 
 1. 点击**开始**（或按空格键）。圆点在区域内随机位置出现。
@@ -195,6 +201,7 @@ trajectory-collector/
 ├── js/analytics.js     基于已记录会话的特征曲线视图
 ├── js/app.js           游戏循环、画布渲染、会话组装、导出
 ├── device_bridge.py    可选回环 HTTP 桥接，驱动 MKP 设备
+├── run.py              同时启动页面服务与设备桥
 └── tests/              device_bridge.py 的 unittest 测试套件
 ```
 

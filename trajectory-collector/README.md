@@ -27,6 +27,12 @@ python -m http.server 8765 --directory trajectory-collector
 # then open http://127.0.0.1:8765/
 ```
 
+Or start the page server and the device bridge together with one command:
+
+```powershell
+python trajectory-collector/run.py
+```
+
 ## How It Works
 
 1. Press **Start** (or `Space`). Dots appear at random positions inside the region.
@@ -195,6 +201,7 @@ trajectory-collector/
 ├── js/analytics.js     feature-curve view over recorded sessions
 ├── js/app.js           game loop, canvas rendering, session assembly, exports
 ├── device_bridge.py    optional loopback HTTP bridge that drives the MKP device
+├── run.py              starts the page server and the bridge together
 └── tests/              unittest suite for device_bridge.py
 ```
 
