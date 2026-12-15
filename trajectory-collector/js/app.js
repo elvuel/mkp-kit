@@ -11,7 +11,7 @@
   const DEFAULT_SETTINGS = {
     activeDots: 5,
     dotRadius: 14,
-    spawnDelayMs: 500,
+    spawnDelayMs: 0,
     region: 's',
     lang: null,
   };
@@ -19,6 +19,10 @@
   const DYING_MS = 260;
   const MISS_MS = 450;
   const DEVICE_MISS_LIMIT = 5;
+  /* Device-test move-time floor. The synth default is 80 ms, which dominates
+     every short move; device tests want the whole cycle tight, so both the
+     main move and its closed-loop corrections floor here instead. */
+  const DEVICE_MIN_MT_MS = 35;
   const DEVICE_BRIDGE_URL = 'http://127.0.0.1:8787';
 
   const $ = (id) => document.getElementById(id);
@@ -470,11 +474,12 @@
       li.className = 'hint';
       li.textContent = t('saved.empty');
       list.appendChild(li);
+      list.style.maxHeight = '';
       return;
     }
     sessions.forEach((s) => {
       const li = document.createElement('li');
-      li.className = 'session-row';
+      li.className = 'session-row' + (s.id === genHighlightId ? ' editing' : '');
       const meta = document.createElement('div');
       meta.className = 'session-meta';
       const strong = document.createElement('strong');
@@ -527,7 +532,12 @@
       btnAdjust.className = 'btn btn-small';
       btnAdjust.textContent = t('saved.adjust');
       btnAdjust.addEventListener('click', () => {
-        openGeneratorForEntry({ profile: TC.mkpProfile.buildProfile(s) });
+        openGeneratorForEntry({
+          profile: TC.mkpProfile.buildProfile(s),
+          id: s.id,
+          label: sessTitle,
+          canSave: false,
+        });
       });
       const btnRename = document.createElement('button');
       btnRename.type = 'button';
@@ -555,7 +565,7 @@
     });
     profiles.forEach((entry) => {
       const li = document.createElement('li');
-      li.className = 'session-row';
+      li.className = 'session-row' + (entry.id === genHighlightId ? ' editing' : '');
       const meta = document.createElement('div');
       meta.className = 'session-meta';
       const strong = document.createElement('strong');
@@ -629,9 +639,24 @@
       li.appendChild(actions);
       list.appendChild(li);
     });
+    fitSessionsList();
   }
 
-  /* ---------- export ---------- */
+  /* Cap the saved list at three rows so the card stays compact, and scroll past
+     that. The cap is measured from the first row rather than hardcoded, because
+     row height changes when the action buttons wrap. */
+  const SESSIONS_VISIBLE = 3;
+  const SESSIONS_GAP = 8;
+
+  function fitSessionsList() {
+    const list = $('sessions-list');
+    const row = list.querySelector('.session-row');
+    if (!row) {
+      list.style.maxHeight = '';
+      return;
+    }
+    list.style.maxHeight = row.offsetHeight * SESSIONS_VISIBLE + SESSIONS_GAP * (SESSIONS_VISIBLE - 1) + 'px';
+  }
 
   function stamp() {
     const d = new Date();
@@ -737,6 +762,22 @@
      Adjust-features button); null when the panel is a plain generator, which
      hides the Save button. */
   let genEditTarget = null;
+  let genCanSave = false;
+  let genHighlightId = null;
+  let genEditLabel = '';
+
+  /* Persistent "Editing: <name>" line above the panel actions. Kept out of the
+     6s toast so it stays visible while the sliders are open, and re-rendered on
+     language switch because the prefix is translated. */
+  function renderGenEditingNote() {
+    const note = $('gen-editing');
+    if (!genHighlightId) {
+      note.classList.add('overlay-hidden');
+      return;
+    }
+    note.textContent = TC.i18n.t('gen.editing') + genEditLabel;
+    note.classList.remove('overlay-hidden');
+  }
 
   function showGenMsg(text, isErr) {
     const el = $('gen-msg');
@@ -762,14 +803,58 @@
     meanId: 'gen-meanid',
   };
 
+  /* Two-way binding for a generator range: the slider stays the authoritative
+     value (genDimsFromInputs reads it), and the paired number box lets you type
+     an exact value instead of dragging. Typing clamps to the slider's own
+     min/max/step; the text is only rewritten on commit so mid-typing digits
+     survive. */
+  function genSnap(v, lo, hi, step) {
+    if (!isFinite(v)) return lo;
+    v = Math.max(lo, Math.min(hi, v));
+    if (step > 0) v = Math.round(v / step) * step;
+    return Math.round(v * 1e6) / 1e6;
+  }
+
+  /* Adaptive step: derive a slider's granularity from its own range instead of
+     hand-picking one per slider. Targets ~1000 divisions across the range and
+     rounds up to a nice increment, floored at 0.01 so fine dimensions (curvature,
+     target difficulty) still get hundredths. */
+  const GEN_NICE_STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
+
+  function genNiceStep(span) {
+    const raw = span / 1000;
+    for (let i = 0; i < GEN_NICE_STEPS.length; i++) {
+      if (GEN_NICE_STEPS[i] >= raw) return GEN_NICE_STEPS[i];
+    }
+    return GEN_NICE_STEPS[GEN_NICE_STEPS.length - 1];
+  }
+
   function wireGenRange(id) {
     const el = $(id);
-    const val = $(id + '-val');
-    const sync = () => {
-      val.textContent = el.value;
+    const num = $(id + '-num');
+    const fromRange = () => {
+      if (num) num.value = el.value;
     };
-    el.addEventListener('input', sync);
-    sync();
+    el.addEventListener('input', fromRange);
+    if (num) {
+      const lo = parseFloat(el.min);
+      const hi = parseFloat(el.max);
+      const step = genNiceStep(hi - lo);
+      el.step = step;
+      num.step = step;
+      num.addEventListener('input', () => {
+        const v = parseFloat(num.value);
+        if (isFinite(v)) el.value = genSnap(v, lo, hi, step);
+      });
+      const commit = () => {
+        const v = genSnap(parseFloat(num.value), lo, hi, step);
+        el.value = v;
+        num.value = v;
+      };
+      num.addEventListener('change', commit);
+      num.addEventListener('blur', commit);
+    }
+    fromRange();
   }
 
   function genDimsFromInputs() {
@@ -778,6 +863,15 @@
       dims[key] = parseFloat($(GEN_DIM_IDS[key]).value);
     });
     return dims;
+  }
+
+  /* Resync every number box from its slider after a programmatic .value write
+     (presets, re-editing an entry) - those writes fire no 'input' event. */
+  function syncGenNumBoxes() {
+    Object.keys(GEN_DIM_IDS).forEach((key) => {
+      const num = $(GEN_DIM_IDS[key] + '-num');
+      if (num) num.value = $(GEN_DIM_IDS[key]).value;
+    });
   }
 
   /* Push a preset persona into the slider inputs; programmatic .value writes
@@ -790,9 +884,7 @@
     Object.keys(GEN_DIM_IDS).forEach((key) => {
       if (typeof preset.dims[key] === 'number') $(GEN_DIM_IDS[key]).value = preset.dims[key];
     });
-    Object.keys(GEN_DIM_IDS).forEach((key) => {
-      $(GEN_DIM_IDS[key] + '-val').textContent = $(GEN_DIM_IDS[key]).value;
-    });
+    syncGenNumBoxes();
     genDimsDirty = false;
   }
 
@@ -874,9 +966,27 @@
     updateGenSaveVisibility();
   }
 
-  /* The Save button only makes sense while the panel edits a stored entry. */
+  /* The Save button only makes sense while the panel edits a stored entry; the
+     cancel button shows whenever the panel is bound to an entry at all. */
   function updateGenSaveVisibility() {
-    $('btn-gen-save').classList.toggle('overlay-hidden', !genEditTarget);
+    $('btn-gen-save').classList.toggle('overlay-hidden', !genCanSave);
+    $('btn-gen-cancel').classList.toggle('overlay-hidden', !genHighlightId);
+  }
+
+  /* Leave edit mode: drop the bound entry, hide the "Editing:" line and the Save
+     button, and un-highlight its row. Slider values are left as-is - this cancels
+     the binding, it does not discard what you typed. */
+  function cancelGenEdit() {
+    genEditTarget = null;
+    genCanSave = false;
+    genHighlightId = null;
+    genEditLabel = '';
+    renderGenEditingNote();
+    updateGenSaveVisibility();
+    renderSessions();
+    /* Leaving edit mode returns to the top of the page rather than to the list,
+       so the card you were working in is not left half-scrolled. */
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   /* Re-open the generator pre-filled from a saved entry, so its feature options
@@ -898,20 +1008,23 @@
     Object.keys(GEN_DIM_IDS).forEach((key) => {
       if (typeof dims[key] === 'number') $(GEN_DIM_IDS[key]).value = dims[key];
     });
-    Object.keys(GEN_DIM_IDS).forEach((key) => {
-      $(GEN_DIM_IDS[key] + '-val').textContent = $(GEN_DIM_IDS[key]).value;
-    });
+    syncGenNumBoxes();
     $('gen-mode').value = 'random';
     /* Only a stored profile entry can be saved in place; a session keeps the
        panel a plain generator (Save stays hidden). */
-    genEditTarget = entry.id || null;
+    /* Save replaces a stored profile in place; a session row is only a base, so
+       it gets the highlight and the name but never the Save button. */
+    genCanSave = entry.canSave !== false && !!entry.id;
+    genEditTarget = genCanSave ? entry.id : null;
+    genHighlightId = entry.id || null;
     openGenPanel();
-    if (genEditTarget) {
-      const t = TC.i18n.t;
+    genEditLabel = entry.label || entry.fileName || '';
+    if (genHighlightId) {
       /* Perturb mode should perturb the entry being edited by default. */
-      $('gen-base').value = 'prof:' + genEditTarget;
-      showGenMsg(t('gen.editing') + (entry.label || entry.fileName || ''), false);
+      if (genCanSave) $('gen-base').value = 'prof:' + genEditTarget;
     }
+    renderGenEditingNote();
+    renderSessions();
     /* Saved rows sit above the panel inside the same card; bring the generator
        into view so the user lands on the sliders they just re-opened. */
     const panel = $('gen-panel');
@@ -998,7 +1111,12 @@
       : null;
     if (!entry || !entry.profile) {
       genEditTarget = null;
+      genCanSave = false;
+      genHighlightId = null;
+      genEditLabel = '';
+      renderGenEditingNote();
       updateGenSaveVisibility();
+      renderSessions();
       showGenMsg(t('gen.saveNoTarget'), true);
       return;
     }
@@ -1203,6 +1321,7 @@
       side,
       endError: true,
       dotPx: clientR * scale,
+      minMtMs: DEVICE_MIN_MT_MS,
     });
     /* One paced batch per move: the bridge writes the whole step sequence
        against wall-clock deadlines, so per-step HTTP round-trips and browser
@@ -1255,7 +1374,7 @@
             deviceTest.profile,
             { x: p.x * scale, y: p.y * scale },
             devTo,
-            { width: widthDev, points: 8, maxMtMs: 160, side }
+            { width: widthDev, points: 8, maxMtMs: 160, minMtMs: DEVICE_MIN_MT_MS, side }
           );
           await bridgeRequest(
             'POST',
@@ -1607,6 +1726,8 @@
   const markGenDimsDirty = () => { genDimsDirty = true; };
   Object.keys(GEN_DIM_IDS).forEach((key) => {
     $(GEN_DIM_IDS[key]).addEventListener('input', markGenDimsDirty);
+    const num = $(GEN_DIM_IDS[key] + '-num');
+    if (num) num.addEventListener('input', markGenDimsDirty);
   });
   $('gen-shape').addEventListener('change', markGenDimsDirty);
   $('btn-gen-seed').addEventListener('click', () => {
@@ -1614,6 +1735,10 @@
   });
   $('btn-gen-run').addEventListener('click', () => runProfileGenerate());
   $('btn-gen-save').addEventListener('click', () => runProfileSave());
+  $('btn-gen-cancel').addEventListener('click', cancelGenEdit);
+  /* Row height depends on width (the action buttons wrap), so re-measure the
+     three-row cap when the window changes size. */
+  window.addEventListener('resize', fitSessionsList);
   [
     'gen-speed',
     'gen-ams',
@@ -1656,6 +1781,7 @@
     renderSessions();
     renderGenPresetOptions();
     renderGenBaseOptions();
+    renderGenEditingNote();
     if (TC.analytics && TC.analytics.isOpen()) TC.analytics.rerender();
     if (state.session && !$('overlay-summary').classList.contains('overlay-hidden')) {
       showSummary(state.session);

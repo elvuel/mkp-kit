@@ -235,7 +235,7 @@ thead th {
 tbody td { padding: 5px 8px; border-bottom: 1px solid rgba(35, 44, 61, 0.5); font-family: var(--mono); white-space: nowrap; }
 tbody tr:hover { background: rgba(53, 208, 186, 0.06); }
 
-.sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .session-row {
   display: flex;
   align-items: center;
@@ -246,6 +246,8 @@ tbody tr:hover { background: rgba(53, 208, 186, 0.06); }
   border-radius: 8px;
   padding: 8px 10px;
 }
+.session-row.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.gen-editing { margin: 2px 0 6px; color: var(--accent); font-size: 12px; font-family: var(--mono); }
 .session-meta { min-width: 0; }
 .session-meta strong { display: block; font-size: 12.5px; font-weight: 650; }
 .session-meta span { display: block; color: var(--muted); font-size: 11.5px; font-family: var(--mono); }
@@ -273,7 +275,8 @@ tbody tr:hover { background: rgba(53, 208, 186, 0.06); }
 .gen-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: 12.5px; }
 .gen-row > span { flex: 0 0 118px; }
 .gen-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
-.gen-row em { flex: 0 0 36px; text-align: right; font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--text); }
+.gen-row .gen-num { flex: 0 0 62px; min-width: 0; background: var(--card-2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 5px; font-family: var(--mono); font-size: 11.5px; text-align: right; }
+.gen-row .gen-num:focus { outline: none; border-color: var(--accent); }
 .gen-row input[type="text"], .gen-row select { flex: 1; min-width: 0; background: var(--card-2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 4px 8px; font-size: 12px; font-family: var(--mono); }
 .gen-row input[type="text"]:focus, .gen-row select:focus { outline: none; border-color: var(--accent); }
 .gen-row input:disabled, .gen-row select:disabled { opacity: 0.45; }

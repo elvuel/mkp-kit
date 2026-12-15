@@ -65,22 +65,31 @@ Notes:
 
 ## 4. The twelve sliders
 
+Every slider has a paired number box on its right, so you can type an exact value instead of
+dragging. Typing clamps to that slider's range and snaps to its step on commit (Enter or blur);
+the slider tracks the box live. Perturbation strength and Variation work the same way.
+
+Steps are adaptive, not hand-set: each slider derives its own increment from its range, targeting
+about 1000 divisions and rounding up to a nice value floored at 0.01. In practice that is 0.1 for
+the 0-100 dimensions, 0.5 for start delay, 1 for dwell, and 0.01 for curvature, mid-move
+corrections, end-point error, and target difficulty.
+
 Summary (the UI shows the same twelve in this order):
 
 | # | Slider | Range | Step | Default | One-line meaning |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Speed | 0-100 | 1 | 50 | Overall tempo: Fitts throughput 150-900 bits/s |
-| 2 | Start delay (ms) | 40-320 | 5 | 120 | Distance-independent time overhead per move (`a_ms`) |
-| 3 | Smoothness | 0-100 | 1 | 80 | Cleanliness of the speed template (inverse noise) |
-| 4 | Curvature | 1-2.2 | 0.05 | 1.1 | Path length / chord length; 1 = perfectly straight |
-| 5 | Mid-move corrections | 0-6 | 0.5 | 1 | Direction reversals (corrections) per move |
-| 6 | Tremor | 0-100 | 1 | 15 | Per-step hand-shake amplitude |
-| 7 | Consistency | 0-100 | 1 | 75 | How alike every move looks (between-move variance) |
-| 8 | Pre-click dwell (ms) | 40-600 | 10 | 160 | Hover time over the target before pressing |
-| 9 | Button hold (ms) | 30-300 | 5 | 75 | How long the button stays pressed |
-| 10 | Hit rate | 70-100 | 1 | 95 | Share of moves that land on target |
-| 11 | End-point error (px) | 0-8 | 0.2 | 1 | Mean landing overshoot/undershoot |
-| 12 | Target difficulty (bits) | 2-5 | 0.1 | 3.5 | Mean Fitts ID the profile is tuned for |
+| 1 | Speed | 0-100 | auto | 50 | Overall tempo: Fitts throughput 150-900 bits/s |
+| 2 | Start delay (ms) | 40-320 | auto | 120 | Distance-independent time overhead per move (`a_ms`) |
+| 3 | Smoothness | 0-100 | auto | 80 | Cleanliness of the speed template (inverse noise) |
+| 4 | Curvature | 1-2.2 | auto | 1.1 | Path length / chord length; 1 = perfectly straight |
+| 5 | Mid-move corrections | 0-6 | auto | 0 | Direction reversals (corrections) per move |
+| 6 | Tremor | 0-100 | auto | 15 | Per-step hand-shake amplitude |
+| 7 | Consistency | 0-100 | auto | 75 | How alike every move looks (between-move variance) |
+| 8 | Pre-click dwell (ms) | 40-600 | auto | 160 | Hover time over the target before pressing |
+| 9 | Button hold (ms) | 30-300 | auto | 75 | How long the button stays pressed |
+| 10 | Hit rate | 70-100 | auto | 100 | Share of moves that land on target |
+| 11 | End-point error (px) | 0-8 | auto | 1 | Mean landing overshoot/undershoot |
+| 12 | Target difficulty (bits) | 2-5 | auto | 3.5 | Mean Fitts ID the profile is tuned for |
 
 ### 4.1 Speed
 
@@ -97,7 +106,8 @@ Summary (the UI shows the same twelve in this order):
 - **Meaning:** the Fitts intercept `a_ms` - the fixed time component of every move, independent
   of distance (reaction and wind-up).
 - **How it works:** stored as-is in `fitts.a_ms`; `MT = a_ms + b × ID`.
-- **At playback:** added to every move's time budget; the result is clamped to 80-3000 ms.
+- **At playback:** added to every move's time budget; the result is clamped to 80-3000 ms, or to
+  35-3000 ms during a device test, which floors every move at `DEVICE_MIN_MT_MS`.
 - **Value guide:** 40-80 snappy and trigger-happy; 90-160 normal; 170-250 slow to initiate;
   260-320 very slow wind-up. Note this is not a UI pause - it is part of each move's Fitts time.
 
@@ -298,8 +308,14 @@ feature options filled back into the sliders:
 - **Smoothness** and **consistency** cannot be recovered from stored statistics - within-move noise
   and between-move variance leave no trace in the saved aggregates - so re-editing a recorded or
   imported entry falls back to the slider defaults (80 and 75). Generated profiles are unaffected.
-- Opening **Adjust features** on a stored profile shows a **Save** button next to **Generate**
-  (and an "Editing: <name>" note in the panel). **Generate** always appends a new entry (batch,
+- Opening **Adjust features** shows a persistent "Editing: <name>" line above the panel actions
+  (not a toast, so it stays visible while you drag) and outlines that entry's row in the saved list.
+  A stored profile also gets a **Save** button next to **Generate**; a recorded session gets the
+  note and the highlight but no Save, since only stored profiles are replaced in place.
+  **Cancel edit** appears alongside them and leaves edit mode: it drops the bound entry, hides the
+  note and the Save button, and un-highlights the row. It cancels the binding only - the slider
+  values you typed stay put.
+- **Generate** always appends a new entry (batch,
   with variation); **Save** replaces the edited entry in place: it builds exactly one profile from
   the current slider centers with variation forced to 0, so the saved result matches the edited
   values exactly. In perturb mode, **Save** writes the perturbed output of the selected base (the
