@@ -1499,6 +1499,9 @@
       failDeviceTest(new Error(TC.i18n.t('dt.errNoSession')));
       return false;
     }
+    /* Make the capture area visible before the run starts, so the device move
+       is observable without the user scrolling mid-test. */
+    canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
     resetBoard();
     deviceTest.profile = profile;
     deviceTest.session = sessionRef;
